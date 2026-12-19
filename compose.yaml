@@ -1,0 +1,51 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-finagent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finagent_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-finagent}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-finagent} -d ${POSTGRES_DB:-finagent}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  migrate:
+    build: ./backend
+    environment: &backend_env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-finagent}:${POSTGRES_PASSWORD:-finagent_dev}@db:5432/${POSTGRES_DB:-finagent}
+      DATA_MODE: ${DATA_MODE:-fixture}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+    command: alembic upgrade head
+    depends_on:
+      db:
+        condition: service_healthy
+  worker:
+    build: ./backend
+    environment: *backend_env
+    command: python -m finagent.worker
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  api:
+    build: ./backend
+    environment: *backend_env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      worker:
+        condition: service_completed_successfully
+  web:
+    build: ./web
+    environment:
+      FINAGENT_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+volumes:
+  postgres_data:
