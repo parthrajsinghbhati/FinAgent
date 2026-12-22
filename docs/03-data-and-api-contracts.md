@@ -53,8 +53,8 @@ Use the run cutoff when selecting all source versions. Persist instants in UTC a
 | GET /v1/issuers/{issuer_id}/quarters | Return indexed quarters and freshness. Starting an analysis also triggers intake if the cache needs refresh. |
 | GET /v1/issuers/{issuer_id}/periods/{period_end}/historical?period_start=...&baseline=yoy | Current read-only historical comparison endpoint. Returns cited values, exact baseline dates, Decimal calculations, explicit gaps and a four-period trend. QoQ applies only to three-month periods. |
 | GET /v1/issuers/{issuer_id}/periods/{period_end}/peer?period_start=...&peer_issuer_id=... | Current read-only peer endpoint. Returns distinct issuers, aligned evidence, individual YoY rates and eligible differences, including earlier common reporting windows and explicit missing-period reasons. |
-| POST /v1/analysis-runs | Start an asynchronous run. Accept an idempotency key and return 202 with a run ID. |
-| GET /v1/analysis-runs/{run_id} | Return status, progress, cached-source warnings and report ID if ready. |
+| POST /v1/analysis-runs | Start a queued LangGraph investigation. Accept the Idempotency-Key header and return 202 with a run ID, status and progress. Request includes mode, primary_issuer_id, peer_issuer_id when applicable, period_end, period_start, baseline and optional question. |
+| GET /v1/analysis-runs/{run_id} | Return status, progress, decision trace, and the verified report (findings, pinned revisions, source facts, cited excerpts or Jev-supported notes, explicit gaps) when ready. |
 | GET /v1/reports | List the signed-in user’s completed or partial reports. |
 | GET /v1/reports/{report_id} | Return report rows, trend or comparison results, summaries, and gap reasons. |
 | GET /v1/reports/{report_id}/citations/{citation_id} | Return a pinned source locator, fact or bounded excerpt, and official URL. |

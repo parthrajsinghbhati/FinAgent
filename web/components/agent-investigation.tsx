@@ -1,0 +1,273 @@
+"use client";
+
+import { ArrowUpRight, LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { SourceEvidence } from "@/components/source-evidence";
+import { type FinancialFact, type PeriodRange, formatAmount, formatPoints, gapLabel, metricLabel } from "@/lib/financial-history";
+
+type Trace = {
+  step: number;
+  node: string;
+  message: string;
+  action?: string;
+  controller?: string;
+  outcomes?: { target: string; candidate_fact_id: number | null; status: string; reason: string | null }[];
+  jev_rejected?: { passage_id: number; reason: string; support: number; relevance: number; model: string }[];
+};
+
+type Finding = {
+  metric: string;
+  label: string;
+  kind: string;
+  value: string;
+  scale: string;
+  formula: string | null;
+  fact_ids: number[];
+  material_change?: boolean | null;
+};
+
+type Note = {
+  claim: string;
+  quote: string;
+  verification: string;
+  judge: { model: string; support: number; relevance: number } | null;
+  passage: { passage_id: number; issuer_id: string; locator: string; section: string; official_url: string; provider: string; revision_id: number };
+};
+
+type Report = {
+  findings: Finding[];
+  verified_facts: FinancialFact[];
+  notes: Note[];
+  gaps: { metric?: string; symbol?: string; slot?: string; reason: string }[];
+  evidence_cutoff: string;
+  pinned_revision_ids: number[];
+  retries: number;
+  note_mode: string;
+  groq_configured: boolean;
+  jev_configured: boolean;
+};
+
+type Run = {
+  id: string;
+  status: "queued" | "running" | "complete" | "partial" | "failed";
+  progress: string;
+  trace: Trace[];
+  report: Report | null;
+  error: string | null;
+};
+
+type Goal = {
+  primaryIssuerId: string;
+  peerIssuerId?: string;
+  period: PeriodRange;
+  baseline: "yoy" | "qoq";
+};
+
+const DEFAULT_QUESTION = "What changed in revenue and profit, and what do the financial disclosures say?";
+const reasons: Record<string, string> = {
+  no_candidate: "No eligible fact found",
+  different_comparison_revision: "Candidate was outside the selected comparison revision",
+  outside_pinned_evidence: "Evidence revision was outside the pinned source set",
+  source_hash_mismatch: "Original source could not be verified",
+  source_fact_mismatch: "Value or locator did not match the original disclosure",
+  no_verified_causal_explanation: "The available evidence does not establish a cause for the change",
+  no_verified_explanatory_passage: "No explanatory passage could be verified for the selected period",
+  jev_unavailable: "Jev decision service was unavailable",
+  jev_below_threshold: "Jev ruled the passage insufficiently supported or relevant",
+  comparison_gap: "The comparison could not validate this metric",
+  metric_mismatch: "Candidate metric did not match the target",
+};
+
+function explain(reason: string) {
+  return reasons[reason] ?? gapLabel(reason);
+}
+
+function traceLabel(node: string) {
+  const labels: Record<string, string> = { prepare: "Pin evidence", retrieve: "Retrieve", verify: "Verify", decide: "Decide", retry: "Targeted lookup", finalize: "Publish" };
+  return labels[node] ?? node;
+}
+
+function DecisionTrace({ trace }: { trace: Trace[] }) {
+  if (!trace.length) return null;
+  return (
+    <details className="mt-4 rounded-lg border border-border bg-background p-4">
+      <summary className="cursor-pointer text-sm font-semibold text-primary">View agent decision trace ({trace.length} steps)</summary>
+      <ol className="mt-4 space-y-4 border-l border-border pl-4">
+        {trace.map((event) => (
+          <li key={event.step} className="text-sm">
+            <p className="font-medium">{event.step}. {traceLabel(event.node)}</p>
+            <p className="mt-1 text-muted-foreground">{event.message}</p>
+            {event.action && <p className="mt-1 text-xs text-muted-foreground">Action {event.action.replaceAll("_", " ")} · {event.controller ?? "bounded retrieval"}</p>}
+            {event.outcomes?.filter((item) => item.status === "rejected").map((item, index) => (
+              <p className="mt-1 text-xs text-amber-800" key={index}>
+                {item.target.replaceAll(":", " · ")} · {item.candidate_fact_id ? `Fact ${item.candidate_fact_id}` : "No candidate"} · {item.reason && explain(item.reason)}
+              </p>
+            ))}
+            {event.jev_rejected?.map((item) => (
+              <p className="mt-1 text-xs text-amber-800" key={item.passage_id}>Jev rejected passage {item.passage_id} · support {Math.round(item.support * 100)}% · relevance {Math.round(item.relevance * 100)}%</p>
+            ))}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function AgentReportView({ report }: { report: Report }) {
+  const facts = new Map(report.verified_facts.map((fact) => [fact.id, fact]));
+  return (
+    <div className="mt-5 space-y-6">
+      <div className="rounded-lg border border-border bg-background p-4">
+        <p className="text-sm font-medium">Evidence cutoff {new Date(report.evidence_cutoff).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {report.pinned_revision_ids.length} pinned revisions · {report.verified_facts.length} verified facts · {report.retries} targeted {report.retries === 1 ? "lookup" : "lookups"}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {report.groq_configured ? "Groq configured" : "Local deterministic controller"} · {report.jev_configured ? "Jev evidence gate configured" : "Verbatim evidence excerpts"}
+        </p>
+      </div>
+      {!!report.findings.length && (
+        <div>
+          <h4 className="font-semibold">Verified financial findings</h4>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {report.findings.map((finding, index) => (
+              <div key={index} className="rounded-lg border border-border p-4">
+                <p className="text-xs text-muted-foreground">{finding.label} · {metricLabel(finding.metric)}</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums">
+                  {finding.scale === "percentage_points" ? formatPoints(finding.value) : formatAmount(finding.value, finding.scale, finding.kind !== "level")}
+                </p>
+                {finding.material_change && <p className="mt-1 text-xs text-muted-foreground">Material change</p>}
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer font-medium text-primary">Inputs and citations</summary>
+                  {finding.formula && <p className="mt-2 text-xs text-muted-foreground">{finding.formula}</p>}
+                  <div className="mt-2 space-y-2">
+                    {finding.fact_ids.map((id) => facts.has(id) && <SourceEvidence key={id} title={metricLabel(facts.get(id)!.metric)} fact={facts.get(id)!} />)}
+                  </div>
+                </details>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div>
+        <h4 className="font-semibold">Evidence from official filings</h4>
+        {report.notes.length ? (
+          <div className="mt-3 space-y-3">
+            {report.notes.map((note) => (
+              <article key={note.passage.passage_id} className="rounded-lg border border-border p-4">
+                <p className="text-xs font-medium text-primary">
+                  {note.verification === "jev_supported" ? "Jev-supported statement" : "Verified source excerpt"}
+                  {note.judge && ` · ${note.judge.model} · support ${Math.round(note.judge.support * 100)}%`}
+                </p>
+                <p className="mt-2 text-sm leading-relaxed">{note.claim}</p>
+                {note.claim !== note.quote && <blockquote className="mt-2 border-l-2 border-border pl-3 text-xs text-muted-foreground">{note.quote}</blockquote>}
+                <p className="mt-2 break-all text-xs text-muted-foreground">{note.passage.section} · {note.passage.locator}</p>
+                <a href={note.passage.official_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                  Open {note.passage.provider === "nse" ? "NSE" : "SEC"} filing <ArrowUpRight size={13} />
+                </a>
+              </article>
+            ))}
+          </div>
+        ) : <p className="mt-2 text-sm text-muted-foreground">No supported explanation was found in the eligible filing passages.</p>}
+      </div>
+      {!!report.gaps.length && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <h4 className="font-semibold text-amber-900">Unresolved evidence</h4>
+          <ul className="mt-2 space-y-1 text-sm text-amber-900">
+            {report.gaps.map((gap, index) => (
+              <li key={index}>{[gap.symbol, gap.metric ? metricLabel(gap.metric) : null, gap.slot?.replaceAll("_", " "), explain(gap.reason)].filter(Boolean).join(" · ")}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, baseline }: Goal) {
+  const [question, setQuestion] = useState(DEFAULT_QUESTION);
+  const [run, setRun] = useState<Run | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const [pollVersion, setPollVersion] = useState(0);
+  const running = starting || run?.status === "queued" || run?.status === "running";
+
+  useEffect(() => {
+    if (!run || (run.status !== "queued" && run.status !== "running")) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/analysis-runs/${run.id}`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Status unavailable");
+        const next: Run = await response.json();
+        if (controller.signal.aborted) return;
+        failures = 0;
+        setError("");
+        setRun(next);
+        if (next.status !== "queued" && next.status !== "running") return;
+        timer = setTimeout(poll, 1500);
+      } catch {
+        if (controller.signal.aborted) return;
+        failures++;
+        if (failures < 3) timer = setTimeout(poll, 2000);
+        else setError("Could not refresh the investigation status.");
+      }
+    };
+    timer = setTimeout(poll, 900);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [run?.id, pollVersion]);
+
+  async function start() {
+    setStarting(true);
+    setError("");
+    setRun(null);
+    try {
+      const response = await fetch("/api/analysis-runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({
+          mode: peerIssuerId ? "peer" : "historical", primary_issuer_id: primaryIssuerId,
+          peer_issuer_id: peerIssuerId ?? null,
+          period_start: period.period_start, period_end: period.period_end,
+          baseline: peerIssuerId ? "yoy" : baseline, question: question.trim(),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Could not start the investigation.");
+      setRun(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start the investigation.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <section className="mt-8 border-t border-border pt-6" aria-labelledby="agent-heading">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 id="agent-heading" className="text-xl font-semibold tracking-tight">Evidence investigation</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Retrieve relevant filing passages, verify cited figures and investigate gaps.</p>
+        </div>
+        <button type="button" onClick={start} disabled={!!running || question.trim().length < 3}
+          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
+          {running && <LoaderCircle size={16} className="animate-spin" />} {running ? "Investigating…" : run ? "Run again" : "Investigate evidence"}
+        </button>
+      </div>
+      <label className="mt-4 block text-sm font-medium" htmlFor="agent-question">Research question</label>
+      <textarea id="agent-question" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={500}
+        className="mt-2 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary" rows={2} disabled={!!running} />
+      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error} {run && running && <button className="font-medium underline" onClick={() => { setError(""); setPollVersion((version) => version + 1); }}>Retry status</button>}</p>}
+      {run && (
+        <div className="mt-4">
+          <p role="status" className="text-sm font-medium capitalize text-primary">{run.status} · {traceLabel(run.progress)}</p>
+          {run.error && <p className="mt-2 text-sm text-red-700">{run.error}</p>}
+          <DecisionTrace trace={run.trace} />
+          {run.report && <AgentReportView report={run.report} />}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,6 +1,6 @@
 # FinAgent Delta
 
-FinAgent Delta is a financial research workspace for Indian equities. It discovers official financial disclosures for the Nifty 500 universe and computes historical and peer comparisons. A bounded LangGraph investigation workflow is planned.
+FinAgent Delta is a financial research workspace for Indian equities. It discovers official financial disclosures for the Nifty 500 universe and computes historical and peer comparisons. A bounded LangGraph investigation workflow retrieves and verifies original evidence for both views.
 
 ## Development setup
 
@@ -117,6 +117,30 @@ Open the Peer tab and select a second company by name or symbol. The comparison 
 GET /v1/issuers/{issuer_id}/periods/{period_end}/peer?period_start=YYYY-MM-DD&peer_issuer_id=...
 ```
 
+## Agentic evidence investigation
+
+Choose a reporting period in Historical or Peer, enter a research question, and select **Investigate evidence**. LangGraph pins eligible filing revisions, retrieves financial candidates and indexed disclosure excerpts, checks the original document hash and parsed fact locator, and can perform at most two targeted follow-up lookups. It publishes verified calculations and cited evidence, with a decision trace and explicit gaps. Graph checkpoints are persisted in PostgreSQL's `langgraph` schema. The local workflow works without model credentials.
+
+Configure optional live models in the ignored root `.env`:
+
+```dotenv
+GROQ_API_KEY=your-groq-key
+GROQ_MODEL=openai/gpt-oss-20b
+TYPESAFE_API_KEY=your-typesafe-key
+JEV_ENABLED=true
+JEV_MODEL=jev-1.16.0
+JEV_SUPPORT_THRESHOLD=0.85
+```
+
+Restart FastAPI after editing the environment. Groq chooses bounded lookup actions and proposes grounded claims through typed structured output. The optional Jev System One API checks support and relevance; only claims meeting the provisional threshold can be shown as model-supported paraphrases. Without Jev, the workflow provides exact attributed excerpts. The threshold needs evaluation on labeled financial evidence. Retrieval uses PostgreSQL full-text search over pinned filing passages; semantic pgvector retrieval is deferred to a benchmark as specified in the PRD.
+
+```text
+POST /v1/analysis-runs
+GET  /v1/analysis-runs/{run_id}
+```
+
+The first endpoint queues an investigation and returns its run ID. The second returns status, trace and verified report. See [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence), [Groq structured outputs](https://console.groq.com/docs/structured-outputs) and the [TypeSafe Jev API](https://docs.typesafe.ai/api/system-one).
+
 ## Next milestone
 
-Add the bounded LangGraph investigation workflow, retrieval and evidence validation using the verified comparison tools.
+Add authenticated private history, saved reports, CSV export, durable worker recovery and the locked evaluation benchmark.

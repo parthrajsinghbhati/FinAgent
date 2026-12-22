@@ -3,6 +3,7 @@ import { ArrowUpRight, Building2, ChartNoAxesCombined } from "lucide-react";
 import { CompanySearch, type Issuer } from "@/components/company-search";
 import { HistoricalComparison } from "@/components/historical-comparison";
 import { PeerComparison } from "@/components/peer-comparison";
+import { AgentInvestigation } from "@/components/agent-investigation";
 import { type FinancialFact, type HistoricalReport, type PeerReport, formatValue, gapLabel, metricLabel } from "@/lib/financial-history";
 
 export const dynamic = "force-dynamic";
@@ -157,6 +158,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
                 {peerView && <PeerComparison primary={selected} selectedPeriod={selectedQuarter} query={query} report={peerReport} error={peerError} />}
                 {!peerView && history && <HistoricalComparison report={history} query={query} peerId={peerId} />}
                 {!peerView && historyError && <p role="status" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Historical comparison is temporarily unavailable.</p>}
+                {(!peerView || peerReport) && (
+                  <AgentInvestigation
+                    key={`${selected.id}:${selectedQuarter.period_start}:${selectedQuarter.period_end}:${peerView ? peerId : baseline ?? "yoy"}`}
+                    primaryIssuerId={selected.id} peerIssuerId={peerView ? peerId : undefined}
+                    period={selectedQuarter} baseline={baseline === "qoq" && selectedQuarter.period_type === "quarter" ? "qoq" : "yoy"}
+                  />
+                )}
               </>
             )}
           </section>
