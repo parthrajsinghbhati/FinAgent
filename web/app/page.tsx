@@ -1,32 +1,14 @@
 import Link from "next/link";
 import { ArrowUpRight, Building2, ChartNoAxesCombined } from "lucide-react";
 import { CompanySearch, type Issuer } from "@/components/company-search";
+import { HistoricalComparison } from "@/components/historical-comparison";
+import { PeerComparison } from "@/components/peer-comparison";
+import { type FinancialFact, type HistoricalReport, type PeerReport, formatValue, gapLabel, metricLabel } from "@/lib/financial-history";
 
 export const dynamic = "force-dynamic";
 
 type Quarter = { period_start: string; period_end: string; source_mode: string; period_type: string };
 type CatalogSummary = { count: number; checked_at: string | null };
-type Fact = { id: number; metric: string; value: string; scale: string; official_url: string; source_mode: string; provider: string; basis: string; scope: string };
-const metricLabels: Record<string, string> = {
-  revenue_from_operations: "Revenue from operations",
-  profit_attributable_to_owners: "Profit attributable to owners",
-  basic_eps: "Basic EPS",
-  basic_epu: "Basic earnings per unit",
-  profit_for_period: "Profit for the period",
-  bank_total_income: "Bank total income",
-  bank_profit_after_tax: "Profit after tax and minority interest",
-  gross_premium_income: "Gross premium income",
-  gross_premiums_written: "Gross premiums written",
-  insurance_profit_after_tax: "Insurance profit after tax",
-};
-
-function formatValue(fact: Fact) {
-  const formatted = Number(fact.value).toLocaleString("en-IN", {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: fact.scale === "per_share" ? 2 : 0,
-  });
-  return `₹${formatted}${fact.scale === "crore" ? " cr" : fact.scale === "per_unit" ? " / unit" : " / share"}`;
-}
 
 const api = process.env.FINAGENT_API_URL ?? "http://127.0.0.1:8000";
 
@@ -40,15 +22,21 @@ async function get<T>(path: string): Promise<T> {
   return (await request(path)).json();
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[]; issuer?: string | string[]; quarter?: string | string[]; start?: string | string[] }> }) {
-  const { q = "", issuer, quarter, start } = await searchParams;
+export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[]; issuer?: string | string[]; quarter?: string | string[]; start?: string | string[]; baseline?: string | string[]; view?: string | string[]; peer?: string | string[] }> }) {
+  const { q = "", issuer, quarter, start, baseline, view, peer } = await searchParams;
+  const peerView = view === "peer";
+  const peerId = typeof peer === "string" && /^issuer_[a-z0-9_]+$/.test(peer) ? peer : undefined;
   const query = (typeof q === "string" ? q : q[0] ?? "").slice(0, 100);
   let companies: Issuer[] = [];
   let quarters: Quarter[] = [];
   let selected: Issuer | undefined;
   let error = false;
   let catalog: CatalogSummary | undefined;
-  let facts: Fact[] = [];
+  let facts: FinancialFact[] = [];
+  let history: HistoricalReport | undefined;
+  let historyError = false;
+  let peerReport: PeerReport | undefined;
+  let peerError = false;
   let intakeStatus = "";
   let intakeMessage = "";
   let checkedAt = "";
@@ -71,11 +59,39 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       selectedQuarter = quarter
         ? quarters.find((item) => item.period_end === quarter && (!start || item.period_start === start))
         : quarters[0];
-      if (selectedQuarter) facts = await get<Fact[]>(`/v1/issuers/${selected.id}/periods/${selectedQuarter.period_end}/facts?period_start=${selectedQuarter.period_start}`);
+      if (selectedQuarter) {
+        const periodPath = `/v1/issuers/${selected.id}/periods/${selectedQuarter.period_end}`;
+        const parameters = `period_start=${selectedQuarter.period_start}`;
+        const mode = baseline === "qoq" && selectedQuarter.period_type === "quarter" ? "qoq" : "yoy";
+        const requestedPeer = peerView && peerId && peerId !== selected.id;
+        peerError = peerView && !!peer && !requestedPeer;
+        const [factResult, historyResult, peerResult] = await Promise.allSettled([
+          get<FinancialFact[]>(`${periodPath}/facts?${parameters}`),
+          request(`${periodPath}/historical?${parameters}&baseline=${mode}`, 90000).then((result) => result.json() as Promise<HistoricalReport>),
+          requestedPeer
+            ? request(`${periodPath}/peer?${parameters}&peer_issuer_id=${encodeURIComponent(peerId)}`, 180000).then((result) => result.json() as Promise<PeerReport>)
+            : Promise.resolve(undefined),
+        ]);
+        if (factResult.status === "fulfilled") facts = factResult.value;
+        if (historyResult.status === "fulfilled") {
+          history = historyResult.value;
+          facts = history.rows.map((row) => row.current);
+        }
+        else {
+          historyError = true;
+          if (factResult.status === "rejected") error = true;
+        }
+        if (peerResult.status === "fulfilled") peerReport = peerResult.value;
+        else peerError = true;
+      }
     }
   } catch {
     error = true;
   }
+
+  const selectedUrl = selected && selectedQuarter
+    ? `?q=${encodeURIComponent(query)}&issuer=${selected.id}&quarter=${selectedQuarter.period_end}&start=${selectedQuarter.period_start}&baseline=${baseline === "qoq" && selectedQuarter.period_type === "quarter" ? "qoq" : "yoy"}${peerId ? `&peer=${encodeURIComponent(peerId)}` : ""}`
+    : "";
 
   return (
     <>
@@ -110,7 +126,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
               <div className="mt-3 flex flex-wrap gap-2">
                 {quarters.map((item) => (
                   <Link prefetch={false} key={`${item.period_start}-${item.period_end}`}
-                    href={`?q=${encodeURIComponent(query)}&issuer=${selected.id}&quarter=${item.period_end}&start=${item.period_start}`}
+                    href={`?q=${encodeURIComponent(query)}&issuer=${selected.id}&quarter=${item.period_end}&start=${item.period_start}&baseline=${baseline === "qoq" && item.period_type === "quarter" ? "qoq" : "yoy"}&view=${peerView ? "peer" : "historical"}${peerId ? `&peer=${encodeURIComponent(peerId)}` : ""}`}
                     className={`rounded-lg border px-3 py-2 text-sm ${selectedQuarter?.period_end === item.period_end && selectedQuarter.period_start === item.period_start ? "border-primary bg-primary text-white" : "border-border hover:bg-muted"}`}>
                     {item.period_type === "half_year" ? "Half-year · " : item.period_type === "annual" ? "Annual · " : ""}{item.period_end}
                   </Link>
@@ -121,15 +137,26 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
               <>
                 <p className="mt-6 text-sm text-muted-foreground">{selectedQuarter.period_start} – {selectedQuarter.period_end} · {facts[0]?.scope === "consolidated" ? "Consolidated" : facts[0]?.scope === "standalone" ? "Standalone" : ""} {facts[0]?.basis}</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  {facts.map((fact) => (
-                    <div key={fact.id} className="rounded-lg border border-border p-4">
-                      <p className="text-sm text-muted-foreground">{metricLabels[fact.metric] ?? fact.metric}</p>
-                      <p className="mt-2 text-2xl font-semibold tracking-tight">{formatValue(fact)}</p>
+                  {facts.map((fact) => {
+                    const currentIssue = history?.rows.find((row) => row.metric === fact.metric)?.current_gap_reason;
+                    return <div key={fact.id} className="rounded-lg border border-border p-4">
+                      <p className="text-sm text-muted-foreground">{metricLabel(fact.metric)}</p>
+                      <p className="mt-2 text-2xl font-semibold tracking-tight">{currentIssue ? "—" : formatValue(fact)}</p>
+                      {currentIssue && <p className="mt-2 text-xs text-amber-800">{gapLabel(currentIssue)}</p>}
                       {fact.source_mode === "live" && <a href={fact.official_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">{fact.provider === "nse" ? "NSE filing" : "SEC filing"} <ArrowUpRight size={13} /></a>}
-                    </div>
-                  ))}
+                    </div>;
+                  })}
                 </div>
                 {!facts.some((fact) => fact.metric === "operating_margin") && <p className="mt-4 text-sm text-muted-foreground">Operating margin unavailable in the eligible statement.</p>}
+                <nav aria-label="Company analysis" className="mt-7 flex gap-2 border-b border-border">
+                  <Link prefetch={false} href={`${selectedUrl}&view=historical`} aria-current={!peerView ? "page" : undefined}
+                    className={`border-b-2 px-4 py-3 text-sm font-semibold ${!peerView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Historical</Link>
+                  <Link prefetch={false} href={`${selectedUrl}&view=peer`} aria-current={peerView ? "page" : undefined}
+                    className={`border-b-2 px-4 py-3 text-sm font-semibold ${peerView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Peer</Link>
+                </nav>
+                {peerView && <PeerComparison primary={selected} selectedPeriod={selectedQuarter} query={query} report={peerReport} error={peerError} />}
+                {!peerView && history && <HistoricalComparison report={history} query={query} peerId={peerId} />}
+                {!peerView && historyError && <p role="status" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Historical comparison is temporarily unavailable.</p>}
               </>
             )}
           </section>

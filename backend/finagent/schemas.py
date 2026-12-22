@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -47,3 +48,90 @@ class FactOut(BaseModel):
     exhibit: str
     revision_id: int
     content_hash: str
+    accepted_at: datetime | None = None
+    fetched_at: datetime | None = None
+
+class PeriodRange(BaseModel):
+    period_start: date
+    period_end: date
+    period_type: str
+
+
+class HistoricalTrendPoint(PeriodRange):
+    value: str | None = None
+    source: FactOut | None = None
+    gap_reason: str | None = None
+
+
+class HistoricalMetric(BaseModel):
+    metric: str
+    scale: str
+    current: FactOut
+    baseline: FactOut | None = None
+    current_value: str | None = None
+    baseline_value: str | None = None
+    absolute_change: str | None = None
+    growth_percent: str | None = None
+    percentage_point_change: str | None = None
+    gap_reason: str | None = None
+    current_gap_reason: str | None = None
+    growth_gap_reason: str | None = None
+    sign_change: bool = False
+    material_change: bool | None = None
+    prior_reported: FactOut | None = None
+    formula: str | None = None
+    trend: list[HistoricalTrendPoint]
+
+
+class HistoricalReport(BaseModel):
+    issuer_id: str
+    selected_period: PeriodRange
+    baseline_period: PeriodRange
+    baseline_mode: Literal["yoy", "qoq"]
+    evidence_cutoff: datetime
+    rows: list[HistoricalMetric]
+
+
+class PeerSubject(BaseModel):
+    issuer_id: str
+    name: str
+    nse_symbol: str
+    industry: str | None
+    intake_status: str
+    checked_at: datetime | None = None
+    intake_message: str | None = None
+    has_selected_period: bool
+
+
+class PeerValue(BaseModel):
+    source: FactOut | None = None
+    value: str | None = None
+    scale: str | None = None
+    gap_reason: str | None = None
+    yoy_percent: str | None = None
+    yoy_change_pp: str | None = None
+    yoy_gap_reason: str | None = None
+    prior_year_source: FactOut | None = None
+    prior_year_value: str | None = None
+    prior_reported: FactOut | None = None
+
+
+class PeerMetric(BaseModel):
+    metric: str
+    primary: PeerValue
+    peer: PeerValue
+    spread: str | None = None
+    spread_scale: str | None = None
+    spread_gap_reason: str | None = None
+    growth_spread_pp: str | None = None
+    growth_spread_gap_reason: str | None = None
+
+
+class PeerReport(BaseModel):
+    primary: PeerSubject
+    peer: PeerSubject
+    selected_period: PeriodRange
+    prior_year_period: PeriodRange
+    earlier_common_periods: list[PeriodRange]
+    evidence_cutoff: datetime
+    rows: list[PeerMetric]

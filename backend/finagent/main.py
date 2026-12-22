@@ -1,5 +1,5 @@
-from datetime import date
-from typing import Annotated
+from datetime import date, datetime, timezone
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from sqlalchemy import func, select, text
@@ -9,9 +9,12 @@ from sqlalchemy.orm import Session
 from finagent.catalog import search_catalog
 from finagent.config import settings
 from finagent.db import get_session
+from finagent.financial_facts import fact_output
+from finagent.historical import Period, load_history
 from finagent.intake import has_live_source, refresh_issuer
 from finagent.models import EvidenceRevision, Fact, Filing, Issuer
-from finagent.schemas import FactOut, IssuerOut, QuarterOut
+from finagent.peer import compare_reports, earlier_common_periods
+from finagent.schemas import FactOut, HistoricalReport, IssuerOut, PeerReport, PeerSubject, QuarterOut
 
 app = FastAPI(title="FinAgent Delta", version="0.1.0")
 Database = Annotated[Session, Depends(get_session)]
@@ -37,8 +40,15 @@ def list_issuers(
     db: Database,
     q: Annotated[str, Query(max_length=100)] = "",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    industry: Annotated[str | None, Query(max_length=100)] = None,
+    exclude: Annotated[str | None, Query(max_length=40)] = None,
 ):
-    issuers = list(db.scalars(select(Issuer).where(Issuer.catalog_active.is_(True))).all())
+    statement = select(Issuer).where(Issuer.catalog_active.is_(True))
+    if industry:
+        statement = statement.where(Issuer.industry == industry)
+    if exclude:
+        statement = statement.where(Issuer.id != exclude)
+    issuers = list(db.scalars(statement).all())
     matches = search_catalog(issuers, q, limit)
     return [
         IssuerOut.model_validate(issuer).model_copy(update={
@@ -147,15 +157,95 @@ def period_facts(issuer_id: str, period_end: date, db: Session, *, period_start:
     facts = db.scalars(select(Fact).where(
         Fact.revision_id == revision.id, *fact_filters,
     ).order_by(Fact.metric)).all()
-    return [
-        FactOut(
-            id=fact.id, metric=fact.metric, period_start=fact.period_start,
-            period_end=fact.period_end, period_type=fact.period_type, value=format(fact.value, "f"),
-            currency=fact.currency, scale=fact.scale, basis=fact.basis,
-            scope=fact.scope, row_label=fact.row_label, raw_value=fact.raw_value,
-            definition=fact.definition, locator=fact.locator, source_mode=revision.source_mode,
-            official_url=filing.official_url, provider=filing.provider, document_url=filing.document_url, accession=filing.accession,
-            exhibit=filing.exhibit, revision_id=revision.id, content_hash=revision.content_hash,
-        )
-        for fact in facts
+    return [fact_output(fact, revision, filing) for fact in facts]
+
+
+@app.get("/v1/issuers/{issuer_id}/periods/{period_end}/historical", response_model=HistoricalReport)
+def issuer_historical(
+    issuer_id: str,
+    period_end: date,
+    db: Database,
+    response: Response,
+    period_start: date | None = None,
+    baseline: Literal["yoy", "qoq"] = "yoy",
+):
+    # This endpoint also works directly for an issuer whose filings have not
+    # yet been indexed. Cache-backed intake is shared with the company page.
+    periods = list_periods(issuer_id, db, response)
+    selected = requested_period(periods, period_end, period_start)
+    try:
+        if baseline == "qoq" and selected.kind != "quarter":
+            raise ValueError("Quarter-over-quarter comparison requires a three-month reporting period.")
+        report = load_history(db, issuer_id, selected, baseline, settings.data_mode, datetime.now(timezone.utc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not report.rows:
+        raise HTTPException(status_code=404, detail="No eligible facts for the selected period.")
+    return report
+
+def requested_period(periods: list[QuarterOut], period_end: date, period_start: date | None) -> Period:
+    matches = [
+        period for period in periods if period.period_end == period_end
+        and (period_start is None or period.period_start == period_start)
     ]
+    if not matches:
+        raise HTTPException(status_code=404, detail="The requested reporting period is not indexed.")
+    if len(matches) != 1:
+        raise HTTPException(status_code=422, detail="Specify the reporting period start date.")
+    match = matches[0]
+    try:
+        return Period.from_dates(match.period_start, match.period_end, match.period_type)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def peer_subject(issuer: Issuer, source_response: Response, has_period: bool) -> PeerSubject:
+    checked_at = source_response.headers.get("X-Intake-Checked-At")
+    return PeerSubject(
+        issuer_id=issuer.id, name=issuer.name, nse_symbol=issuer.nse_symbol, industry=issuer.industry,
+        intake_status=source_response.headers.get("X-Intake-Status", "unavailable"),
+        checked_at=datetime.fromisoformat(checked_at) if checked_at else None,
+        intake_message=source_response.headers.get("X-Intake-Message"),
+        has_selected_period=has_period,
+    )
+
+
+@app.get("/v1/issuers/{issuer_id}/periods/{period_end}/peer", response_model=PeerReport)
+def issuer_peer(
+    issuer_id: str,
+    period_end: date,
+    db: Database,
+    peer_issuer_id: Annotated[str, Query(max_length=40)],
+    period_start: date | None = None,
+):
+    if issuer_id == peer_issuer_id:
+        raise HTTPException(status_code=422, detail="Choose two distinct companies.")
+    primary_issuer, peer_issuer = db.get(Issuer, issuer_id), db.get(Issuer, peer_issuer_id)
+    if primary_issuer is None or peer_issuer is None:
+        raise HTTPException(status_code=404, detail="Issuer not found.")
+
+    primary_response, peer_response = Response(), Response()
+    primary_periods = list_periods(issuer_id, db, primary_response)
+    selected = requested_period(primary_periods, period_end, period_start)
+    peer_periods = list_periods(peer_issuer_id, db, peer_response)
+    cutoff = datetime.now(timezone.utc)
+    primary_history = load_history(db, issuer_id, selected, "yoy", settings.data_mode, cutoff)
+    peer_history = load_history(db, peer_issuer_id, selected, "yoy", settings.data_mode, cutoff)
+    if not primary_history.rows:
+        raise HTTPException(status_code=404, detail="No eligible facts for the selected period.")
+
+    peer_gap = None
+    if not peer_history.rows:
+        exact = any(
+            period.period_start == selected.start and period.period_end == selected.end
+            and period.period_type == selected.kind for period in peer_periods
+        )
+        peer_gap = "period_mismatch" if not exact and any(period.period_end == selected.end for period in peer_periods) else "missing_period"
+    common = earlier_common_periods(primary_periods, peer_periods, selected.output())
+    return PeerReport(
+        primary=peer_subject(primary_issuer, primary_response, True),
+        peer=peer_subject(peer_issuer, peer_response, bool(peer_history.rows)),
+        selected_period=selected.output(), prior_year_period=selected.shift(-12).output(),
+        earlier_common_periods=common, evidence_cutoff=cutoff,
+        rows=compare_reports(primary_history, peer_history, peer_period_gap=peer_gap),
+    )

@@ -19,9 +19,16 @@ type SuggestionState = {
   error: boolean;
 };
 
-export function CompanySearch({ initialQuery, initialResults }: {
+type PeerSearchContext = {
+  baseUrl: string;
+  primaryIssuerId: string;
+  industry: string | null;
+};
+
+export function CompanySearch({ initialQuery, initialResults, peerContext }: {
   initialQuery: string;
   initialResults: Issuer[];
+  peerContext?: PeerSearchContext;
 }) {
   const router = useRouter();
   const listId = useId();
@@ -30,12 +37,12 @@ export function CompanySearch({ initialQuery, initialResults }: {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [results, setResults] = useState<SuggestionState>({
-    query: initialQuery, companies: initialResults.slice(0, 8), error: false,
+    query: peerContext && !initialResults.length ? null : initialQuery, companies: initialResults.slice(0, 8), error: false,
   });
 
   const currentQuery = query.trim();
   const pending = results.query !== currentQuery;
-  const suggestions = pending ? [] : results.companies;
+  const suggestions = pending ? [] : results.companies.filter((company) => company.id !== peerContext?.primaryIssuerId);
   const visible = open;
 
   useEffect(() => {
@@ -43,7 +50,12 @@ export function CompanySearch({ initialQuery, initialResults }: {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch(`/api/issuers?q=${encodeURIComponent(currentQuery)}`, {
+        const params = new URLSearchParams({ q: currentQuery });
+        if (peerContext) {
+          params.set("exclude", peerContext.primaryIssuerId);
+          if (!currentQuery && peerContext.industry) params.set("industry", peerContext.industry);
+        }
+        const response = await fetch(`/api/issuers?${params}`, {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("Search unavailable");
@@ -61,7 +73,7 @@ export function CompanySearch({ initialQuery, initialResults }: {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [currentQuery, open, results.query]);
+  }, [currentQuery, open, results.query, peerContext]);
 
   useEffect(() => {
     if (visible && activeIndex >= 0) {
@@ -73,7 +85,9 @@ export function CompanySearch({ initialQuery, initialResults }: {
     setQuery(company.nse_symbol);
     setOpen(false);
     setActiveIndex(-1);
-    router.push(`/?q=${encodeURIComponent(company.nse_symbol)}&issuer=${encodeURIComponent(company.id)}`);
+    router.push(peerContext
+      ? `${peerContext.baseUrl}&peer=${encodeURIComponent(company.id)}`
+      : `/?q=${encodeURIComponent(company.nse_symbol)}&issuer=${encodeURIComponent(company.id)}`);
   }
 
   function handleChange(value: string) {
@@ -86,6 +100,19 @@ export function CompanySearch({ initialQuery, initialResults }: {
     event.preventDefault();
     if (visible && activeIndex >= 0 && suggestions[activeIndex]) {
       choose(suggestions[activeIndex]);
+      return;
+    }
+    if (peerContext) {
+      const exact = suggestions.find((company) =>
+        company.nse_symbol.toLowerCase() === currentQuery.toLowerCase() ||
+        company.name.toLowerCase() === currentQuery.toLowerCase()
+      );
+      if (exact || suggestions.length === 1) {
+        choose(exact ?? suggestions[0]);
+        return;
+      }
+      setOpen(true);
+      inputRef.current?.focus();
       return;
     }
     setOpen(false);
@@ -110,11 +137,11 @@ export function CompanySearch({ initialQuery, initialResults }: {
   }
 
   return (
-    <form className="relative mt-8 flex gap-3" onSubmit={submit} role="search">
+    <form className={`relative flex gap-3 ${peerContext ? "mt-3" : "mt-8"}`} onSubmit={submit} role="search" aria-label={peerContext ? "Peer company search" : "Company search"}>
       <div className="relative flex-1">
         <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 focus-within:ring-2 focus-within:ring-primary">
           <Search size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-          <label htmlFor={`${listId}-input`} className="sr-only">Company name or symbol</label>
+          <label htmlFor={`${listId}-input`} className="sr-only">{peerContext ? "Peer company name or symbol" : "Company name or symbol"}</label>
           <input
             ref={inputRef}
             id={`${listId}-input`}
@@ -127,7 +154,7 @@ export function CompanySearch({ initialQuery, initialResults }: {
             }}
             onBlur={() => { setOpen(false); setActiveIndex(-1); }}
             onKeyDown={keyDown}
-            placeholder="Search company name or NSE symbol"
+            placeholder={peerContext ? "Choose peer company by name or NSE symbol" : "Search company name or NSE symbol"}
             maxLength={100}
             autoComplete="off"
             role="combobox"
@@ -140,7 +167,7 @@ export function CompanySearch({ initialQuery, initialResults }: {
           {query && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={peerContext ? "Clear peer search" : "Clear search"}
               className="rounded p-1 text-muted-foreground hover:bg-muted"
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => { handleChange(""); inputRef.current?.focus(); }}
@@ -150,7 +177,7 @@ export function CompanySearch({ initialQuery, initialResults }: {
         {visible && (
           <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-xl border border-border bg-card shadow-lg">
             <p className="px-4 py-3 text-xs font-medium text-muted-foreground">
-              {currentQuery ? "Company suggestions" : "Browse companies"}
+              {currentQuery ? "Company suggestions" : peerContext?.industry ? "Companies in the same industry" : "Browse companies"}
             </p>
             <ul id={listId} role="listbox" aria-label="Company suggestions" className="max-h-80 overflow-y-auto">
               {suggestions.map((company, index) => (
@@ -187,7 +214,7 @@ export function CompanySearch({ initialQuery, initialResults }: {
           </div>
         )}
       </div>
-      <button className="rounded-lg bg-primary px-5 font-medium text-primary-foreground hover:opacity-90" type="submit">Search</button>
+      <button className="rounded-lg bg-primary px-5 font-medium text-primary-foreground hover:opacity-90" type="submit">{peerContext ? "Compare" : "Search"}</button>
     </form>
   );
 }

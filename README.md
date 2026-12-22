@@ -1,6 +1,6 @@
 # FinAgent Delta
 
-FinAgent Delta is a financial research workspace for Indian equities. It will discover official financial disclosures for Infosys and Wipro, compute comparable historical and peer metrics, and investigate missing or conflicting evidence with a bounded LangGraph workflow.
+FinAgent Delta is a financial research workspace for Indian equities. It discovers official financial disclosures for the Nifty 500 universe and computes historical and peer comparisons. A bounded LangGraph investigation workflow is planned.
 
 ## Development setup
 
@@ -97,6 +97,26 @@ Clerk authentication, Recharts comparisons, vector retrieval, the LangGraph flow
 - [Implementation milestones](docs/05-implementation-plan.md)
 - [Offline diagrams](docs/06-diagram-preview.html)
 
+## Historical analysis
+
+Select an issuer and reporting period, then switch between year-over-year and quarter-over-quarter comparisons. Historical calculations use Decimal, exact reporting windows, matching scope, accounting basis, currency, units and metric definitions. Half-year and annual filings support same-duration YoY comparisons. Relative growth is unavailable on a nonpositive baseline. The four-period chart retains gaps, and each result links to its cited filing and calculation inputs.
+
+The current read-only endpoint is:
+
+```text
+GET /v1/issuers/{issuer_id}/periods/{period_end}/historical?period_start=YYYY-MM-DD&baseline=yoy
+```
+
+Use `baseline=qoq` for a selected quarterly period. The response includes the selected period, baseline, evidence cutoff, cited facts, growth, absolute change and trend observations.
+
+## Peer analysis
+
+Open the Peer tab and select a second company by name or symbol. The comparison stays on the primary issuer's exact start and end dates. Earlier periods shared by both companies are available as explicit choices. Each company's values and YoY rates carry independent citations. Numeric spreads require matching definitions, scope, accounting basis, currency and units, with consolidated figures required for peer spreads. EPS and earnings per unit are displayed as individual context. Non-quarterly reports require identical reporting durations.
+
+```text
+GET /v1/issuers/{issuer_id}/periods/{period_end}/peer?period_start=YYYY-MM-DD&peer_issuer_id=...
+```
+
 ## Next milestone
 
-Implement deterministic historical comparison rules for year-over-year and quarter-over-quarter baselines, including source citations and explicit gaps for missing periods. Then implement peer comparisons across compatible metrics and reporting periods.
+Add the bounded LangGraph investigation workflow, retrieval and evidence validation using the verified comparison tools.
