@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class IssuerOut(BaseModel):
@@ -135,3 +135,38 @@ class PeerReport(BaseModel):
     earlier_common_periods: list[PeriodRange]
     evidence_cutoff: datetime
     rows: list[PeerMetric]
+
+
+
+class InvestigationRequest(BaseModel):
+    mode: Literal["historical", "peer"] = "historical"
+    primary_issuer_id: str = Field(min_length=1, max_length=40)
+    peer_issuer_id: str | None = Field(default=None, max_length=40)
+    period_end: date | None = None
+    period_start: date | None = None
+    baseline: Literal["yoy", "qoq"] = "yoy"
+    question: str = Field(default="What changed in revenue and profit, and what do the financial disclosures say?", min_length=3, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_goal(self):
+        if self.mode == "peer":
+            if not self.peer_issuer_id or self.peer_issuer_id == self.primary_issuer_id:
+                raise ValueError("A peer investigation requires two distinct issuers.")
+            if self.baseline != "yoy":
+                raise ValueError("Peer investigations use year-over-year comparisons.")
+        elif self.peer_issuer_id:
+            raise ValueError("Historical investigations have one issuer.")
+        if self.period_start and not self.period_end:
+            raise ValueError("A reporting start date requires an end date.")
+        return self
+
+
+class AnalysisRunOut(BaseModel):
+    id: str
+    status: str
+    progress: str
+    created_at: datetime
+    updated_at: datetime
+    trace: list[dict]
+    report: dict | None = None
+    error: str | None = None

@@ -1,20 +1,22 @@
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Response
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from finagent.agent_goal import InvestigationError
 from finagent.catalog import search_catalog
 from finagent.config import settings
 from finagent.db import get_session
 from finagent.financial_facts import fact_output
 from finagent.historical import Period, load_history
 from finagent.intake import has_live_source, refresh_issuer
-from finagent.models import EvidenceRevision, Fact, Filing, Issuer
+from finagent.investigations import create_run, run_analysis, run_output
+from finagent.models import AnalysisRun, EvidenceRevision, Fact, Filing, Issuer
 from finagent.peer import compare_reports, earlier_common_periods
-from finagent.schemas import FactOut, HistoricalReport, IssuerOut, PeerReport, PeerSubject, QuarterOut
+from finagent.schemas import AnalysisRunOut, InvestigationRequest, FactOut, HistoricalReport, IssuerOut, PeerReport, PeerSubject, QuarterOut
 
 app = FastAPI(title="FinAgent Delta", version="0.1.0")
 Database = Annotated[Session, Depends(get_session)]
@@ -249,3 +251,31 @@ def issuer_peer(
         earlier_common_periods=common, evidence_cutoff=cutoff,
         rows=compare_reports(primary_history, peer_history, peer_period_gap=peer_gap),
     )
+
+
+@app.post("/v1/analysis-runs", response_model=AnalysisRunOut, status_code=202)
+def start_analysis(
+    goal: InvestigationRequest, background: BackgroundTasks, db: Database,
+    idempotency_key: Annotated[str | None, Header(max_length=100)] = None,
+):
+    if db.get(Issuer, goal.primary_issuer_id) is None or (
+        goal.peer_issuer_id and db.get(Issuer, goal.peer_issuer_id) is None
+    ):
+        raise HTTPException(status_code=404, detail="Issuer not found.")
+    try:
+        run, created = create_run(db, goal, idempotency_key)
+    except InvestigationError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    output = run_output(run)
+    db.commit()
+    if created or output.status == "queued":
+        background.add_task(run_analysis, output.id)
+    return output
+
+
+@app.get("/v1/analysis-runs/{run_id}", response_model=AnalysisRunOut)
+def analysis_status(run_id: str, db: Database):
+    run = db.get(AnalysisRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Investigation not found.")
+    return run_output(run)

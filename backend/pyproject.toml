@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "beautifulsoup4>=4.13,<5",
     "langgraph>=1,<2",
+    "langgraph-checkpoint-postgres>=3,<5",
     "langchain>=1,<2",
     "langchain-groq>=1,<2",
 ]

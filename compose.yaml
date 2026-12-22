@@ -20,6 +20,12 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-finagent}:${POSTGRES_PASSWORD:-finagent_dev}@db:5432/${POSTGRES_DB:-finagent}
       DATA_MODE: ${DATA_MODE:-fixture}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      JEV_ENABLED: ${JEV_ENABLED:-true}
+      JEV_MODEL: ${JEV_MODEL:-jev-1.16.0}
+      JEV_SUPPORT_THRESHOLD: ${JEV_SUPPORT_THRESHOLD:-0.85}
     command: alembic upgrade head
     depends_on:
       db:
