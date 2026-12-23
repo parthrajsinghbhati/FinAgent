@@ -40,12 +40,15 @@ class InvestigationState(TypedDict, total=False):
     notes_dirty: bool
     actions_used: list[str]
     retries: int
+    retry_budget: int
+    prepared_plan: dict
     action: str
     report: dict
 
 
 def event(state, node, message, **fields):
-    return {"step": len(state.get("trace", [])) + 1, "node": node, "message": message, **fields}
+    return {"step": len(state.get("trace", [])) + 1, "node": node, "message": message,
+            "at": datetime.now(timezone.utc).isoformat(), **fields}
 
 
 def record(state, node, message, **fields):
@@ -57,7 +60,7 @@ def record(state, node, message, **fields):
 
 
 def prepare(state: InvestigationState):
-    plan = prepare_goal(state["request"], state["source_mode"])
+    plan = state.get("prepared_plan") or prepare_goal(state["request"], state["source_mode"])
     trace = record(state, "prepare", "Pinned eligible official evidence and calculated comparison targets.",
                    revision_count=len(plan["pinned_revision_ids"]), target_count=len(plan["targets"]),
                    intake=plan["intake"])
@@ -121,7 +124,7 @@ def validate(state: InvestigationState):
 
 def decide(state: InvestigationState):
     allowed = []
-    if state["retries"] < 2:
+    if state["retries"] < state.get("retry_budget", 2):
         if state["gaps"] and "exact_facts" not in state["actions_used"]:
             allowed.append("exact_facts")
         if (not state["notes"] or state["rejected_notes"]) and "notes" not in state["actions_used"]:

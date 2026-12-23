@@ -168,5 +168,14 @@ class AnalysisRunOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     trace: list[dict]
+    request: dict
+    attempts: int
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
     report: dict | None = None
     error: str | None = None
+
+
+class ReportFeedbackIn(BaseModel):
+    finding_index: int | None = Field(default=None, ge=0)
+    message: str = Field(min_length=3, max_length=1500)

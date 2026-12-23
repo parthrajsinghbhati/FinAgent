@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://finagent:finagent_dev@localhost:5432/finagent"
     data_mode: Literal["fixture", "live"] = "fixture"
     sec_user_agent: str = ""
+    next_public_clerk_publishable_key: str = ""
+    clerk_authorized_parties: str = "http://localhost:3000,http://127.0.0.1:3000"
+    max_active_runs_per_user: int = Field(default=3, ge=1, le=20)
     groq_model: str = "openai/gpt-oss-20b"
     groq_api_key: SecretStr | None = None
     typesafe_api_key: SecretStr | None = None
