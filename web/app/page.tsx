@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { auth } from "@clerk/nextjs/server";
+import { clerkConfigured } from "@/lib/clerk-config";
 import { ArrowUpRight, Building2, ChartNoAxesCombined } from "lucide-react";
 import { CompanySearch, type Issuer } from "@/components/company-search";
 import { HistoricalComparison } from "@/components/historical-comparison";
 import { PeerComparison } from "@/components/peer-comparison";
+import { AccountMenu } from "@/components/account-menu";
 import { AgentInvestigation } from "@/components/agent-investigation";
 import { type FinancialFact, type HistoricalReport, type PeerReport, formatValue, gapLabel, metricLabel } from "@/lib/financial-history";
 
@@ -94,13 +97,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
     ? `?q=${encodeURIComponent(query)}&issuer=${selected.id}&quarter=${selectedQuarter.period_end}&start=${selectedQuarter.period_start}&baseline=${baseline === "qoq" && selectedQuarter.period_type === "quarter" ? "qoq" : "yoy"}${peerId ? `&peer=${encodeURIComponent(peerId)}` : ""}`
     : "";
 
+  const signedIn = clerkConfigured() && Boolean((await auth()).userId);
+
   return (
     <>
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 py-5">
           <span className="grid size-9 place-items-center rounded-lg bg-primary text-white"><ChartNoAxesCombined size={20} /></span>
           <span className="text-lg font-semibold tracking-tight">FinAgent <span className="text-primary">Delta</span></span>
-          <span className="ml-auto text-sm text-muted-foreground">Research workspace</span>
+          <AccountMenu />
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 py-14">
@@ -158,12 +163,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
                 {peerView && <PeerComparison primary={selected} selectedPeriod={selectedQuarter} query={query} report={peerReport} error={peerError} />}
                 {!peerView && history && <HistoricalComparison report={history} query={query} peerId={peerId} />}
                 {!peerView && historyError && <p role="status" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Historical comparison is temporarily unavailable.</p>}
-                {(!peerView || peerReport) && (
+                {(!peerView || peerReport) && signedIn && (
                   <AgentInvestigation
                     key={`${selected.id}:${selectedQuarter.period_start}:${selectedQuarter.period_end}:${peerView ? peerId : baseline ?? "yoy"}`}
                     primaryIssuerId={selected.id} peerIssuerId={peerView ? peerId : undefined}
                     period={selectedQuarter} baseline={baseline === "qoq" && selectedQuarter.period_type === "quarter" ? "qoq" : "yoy"}
                   />
+                )}
+                {(!peerView || peerReport) && !signedIn && (
+                  <section className="mt-8 border-t border-border pt-6">
+                    <h3 className="text-xl font-semibold">Evidence investigation</h3>
+                    <p className="mt-2 text-sm text-muted-foreground">{clerkConfigured() ? "Sign in using the account menu to run and save a private investigation." : "Configure Clerk to run and save private investigations."}</p>
+                  </section>
                 )}
               </>
             )}

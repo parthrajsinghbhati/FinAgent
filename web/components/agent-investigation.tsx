@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { ReportActions } from "@/components/report-actions";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SourceEvidence } from "@/components/source-evidence";
@@ -47,10 +49,12 @@ type Report = {
   jev_configured: boolean;
 };
 
-type Run = {
+export type Run = {
   id: string;
   status: "queued" | "running" | "complete" | "partial" | "failed";
   progress: string;
+  attempts: number;
+  request: { mode: string; primary_issuer_id: string; peer_issuer_id?: string; question: string; baseline: string; period_end?: string };
   trace: Trace[];
   report: Report | null;
   error: string | null;
@@ -87,7 +91,7 @@ function traceLabel(node: string) {
   return labels[node] ?? node;
 }
 
-function DecisionTrace({ trace }: { trace: Trace[] }) {
+export function DecisionTrace({ trace }: { trace: Trace[] }) {
   if (!trace.length) return null;
   return (
     <details className="mt-4 rounded-lg border border-border bg-background p-4">
@@ -104,7 +108,7 @@ function DecisionTrace({ trace }: { trace: Trace[] }) {
               </p>
             ))}
             {event.jev_rejected?.map((item) => (
-              <p className="mt-1 text-xs text-amber-800" key={item.passage_id}>Jev rejected passage {item.passage_id} · support {Math.round(item.support * 100)}% · relevance {Math.round(item.relevance * 100)}%</p>
+              <p className="mt-1 text-xs text-amber-800" key={`${item.passage_id}-${item.support}-${item.relevance}`}>Jev rejected passage {item.passage_id} · support {Math.round(item.support * 100)}% · relevance {Math.round(item.relevance * 100)}%</p>
             ))}
           </li>
         ))}
@@ -113,7 +117,7 @@ function DecisionTrace({ trace }: { trace: Trace[] }) {
   );
 }
 
-function AgentReportView({ report }: { report: Report }) {
+export function AgentReportView({ report }: { report: Report }) {
   const facts = new Map(report.verified_facts.map((fact) => [fact.id, fact]));
   return (
     <div className="mt-5 space-y-6">
@@ -266,6 +270,8 @@ export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, base
           {run.error && <p className="mt-2 text-sm text-red-700">{run.error}</p>}
           <DecisionTrace trace={run.trace} />
           {run.report && <AgentReportView report={run.report} />}
+          <Link href={`/reports/${run.id}`} className="mt-4 inline-block text-sm font-medium text-primary hover:underline">Open saved investigation</Link>
+          {(run.status === "complete" || run.status === "partial") && <ReportActions runId={run.id} />}
         </div>
       )}
     </section>
