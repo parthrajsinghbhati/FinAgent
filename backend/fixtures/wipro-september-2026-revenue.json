@@ -1,0 +1,11 @@
+{
+  "issuer_id": "issuer_wipro",
+  "accession": "NSE-1738911",
+  "exhibit": "financials",
+  "official_url": "https://nsearchives.nseindia.in/corporate/ixbrl/INTEGRATED_FILING_INDAS_201410_15102026160931_iXBRL_WEB.html",
+  "provider": "nse",
+  "reporting_period_end": "2026-09-30",
+  "facts": [
+    {"period_start": "2026-07-01", "period_end": "2026-09-30", "value": "24752.7", "locator": "xbrl:RevenueFromOperations;context:OneD"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "issuer_id": "issuer_infosys",
+  "accession": "0001067491-26-000044",
+  "exhibit": "99.06",
+  "official_url": "https://www.sec.gov/Archives/edgar/data/1067491/000106749126000044/exv99w06.htm",
+  "provider": "edgar",
+  "reporting_period_end": "2026-09-30",
+  "facts": [
+    {"period_start": "2026-07-01", "period_end": "2026-09-30", "value": "49244", "locator": "table:156;row:3;column:1"},
+    {"period_start": "2026-04-01", "period_end": "2026-06-30", "value": "48211", "locator": "table:156;row:3;column:2"},
+    {"period_start": "2025-07-01", "period_end": "2025-09-30", "value": "44490", "locator": "table:156;row:3;column:3"}
+  ]
+}

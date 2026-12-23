@@ -55,9 +55,10 @@ Use the run cutoff when selecting all source versions. Persist instants in UTC a
 | GET /v1/issuers/{issuer_id}/periods/{period_end}/peer?period_start=...&peer_issuer_id=... | Current read-only peer endpoint. Returns distinct issuers, aligned evidence, individual YoY rates and eligible differences, including earlier common reporting windows and explicit missing-period reasons. |
 | POST /v1/analysis-runs | Start a queued LangGraph investigation. Accept the Idempotency-Key header and return 202 with a run ID, status and progress. Request includes mode, primary_issuer_id, peer_issuer_id when applicable, period_end, period_start, baseline and optional question. |
 | GET /v1/analysis-runs/{run_id} | Return status, progress, decision trace, and the verified report (findings, pinned revisions, source facts, cited excerpts or Jev-supported notes, explicit gaps) when ready. |
+| GET /v1/analysis-runs | List the signed-in user’s queued, running and terminal investigations, with pagination. |
 | GET /v1/reports | List the signed-in user’s completed or partial reports. |
 | GET /v1/reports/{report_id} | Return report rows, trend or comparison results, summaries, and gap reasons. |
-| GET /v1/reports/{report_id}/citations/{citation_id} | Return a pinned source locator, fact or bounded excerpt, and official URL. |
+| GET /v1/reports/{report_id}/citations/{citation_id} | Return a pinned source locator, fact or bounded excerpt, and official URL. Citation IDs use fact-<id> or passage-<id>. |
 | GET /v1/reports/{report_id}/trace | Return safe recorded actions, checks and outcomes. |
 | GET /v1/reports/{report_id}/export.csv | Return verified result rows, citations, and gap reasons. Escape untrusted spreadsheet text. |
 | POST /v1/reports/{report_id}/feedback | Record a report or finding correction for review. |
@@ -68,7 +69,8 @@ Historical request example:
 {
   "mode": "historical",
   "primary_issuer_id": "issuer_infosys",
-  "quarter_end": "2026-09-30",
+  "period_end": "2026-09-30",
+  "period_start": "2026-07-01",
   "baseline": "yoy"
 }
 ```
@@ -80,11 +82,12 @@ Peer request example:
   "mode": "peer",
   "primary_issuer_id": "issuer_infosys",
   "peer_issuer_id": "issuer_wipro",
-  "quarter_end": "2026-09-30"
+  "period_end": "2026-09-30",
+  "period_start": "2026-07-01"
 }
 ```
 
-Omit `quarter_end` for the primary issuer’s latest eligible quarter. Historical defaults to `yoy` and also accepts `qoq`. Monetary amounts and percentages serialize as decimal strings. Expose a stable application error code and request ID. Use 401 for unauthenticated access, 404 for missing or inaccessible private resources, 409 for conflicting idempotency replays, 422 for invalid mode parameters, and 429 for usage limits.
+The implemented investigation body uses `period_end` and `period_start` for exact reporting dates. Omit both for the latest eligible period. All analysis-run and report endpoints are private, using Clerk bearer session tokens and owner-scoped idempotency keys. Historical defaults to `yoy` and also accepts `qoq`. Monetary amounts and percentages serialize as decimal strings. Expose a stable application error code and request ID. Use 401 for unauthenticated access, 404 for missing or inaccessible private resources, 409 for conflicting idempotency replays, 422 for invalid mode parameters, and 429 for usage limits.
 
 ## Agent tools
 

@@ -1,0 +1,25 @@
+# Launch with: docker compose -p finagent-staging -f compose.yaml -f compose.staging.yaml up --build
+services:
+  db:
+    ports: !override
+      - "127.0.0.1:55432:5432"
+  migrate:
+    environment: &stage_env
+      DATA_MODE: fixture
+      GROQ_API_KEY: ""
+      TYPESAFE_API_KEY: ""
+      JEV_ENABLED: "false"
+      CLERK_AUTHORIZED_PARTIES: http://localhost:3001,http://127.0.0.1:3001
+  worker:
+    environment: *stage_env
+  investigation-worker:
+    environment: *stage_env
+  api:
+    environment: *stage_env
+    ports: !override
+      - "127.0.0.1:8001:8000"
+  web:
+    environment:
+      CLERK_AUTHORIZED_PARTIES: http://localhost:3001,http://127.0.0.1:3001
+    ports: !override
+      - "127.0.0.1:3001:3000"

@@ -1,0 +1,11 @@
+{
+  "issuer_id": "issuer_wipro",
+  "accession": "NSE-1550259",
+  "exhibit": "financials",
+  "official_url": "https://nsearchives.nseindia.in/corporate/ixbrl/INTEGRATED_FILING_INDAS_120093_16102025160151_iXBRL_WEB.html",
+  "provider": "nse",
+  "reporting_period_end": "2025-09-30",
+  "facts": [
+    {"period_start": "2025-07-01", "period_end": "2025-09-30", "value": "22697.3", "locator": "xbrl:RevenueFromOperations;context:OneD"}
+  ]
+}

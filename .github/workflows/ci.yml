@@ -3,6 +3,25 @@ on: [push, pull_request]
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: finagent
+          POSTGRES_PASSWORD: finagent_dev
+          POSTGRES_DB: finagent
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U finagent -d finagent"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DATA_MODE: fixture
+      FINAGENT_INTEGRATION: "1"
+      DATABASE_URL: postgresql+psycopg://finagent:finagent_dev@localhost:5432/finagent
+      JEV_ENABLED: "false"
     defaults:
       run:
         working-directory: backend
@@ -12,6 +31,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: uv sync --locked
+      - run: uv run alembic upgrade head
       - run: uv run pytest
   web:
     runs-on: ubuntu-latest

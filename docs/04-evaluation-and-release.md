@@ -45,3 +45,7 @@ These are proposed gates and fixture targets. Establish actual measurements duri
 - Review feedback for repeated errors. Fix retrieval or normalization first when the evidence selection is wrong. Any later tuning should use independently verified training examples and a separate held-out set.
 
 See the [product requirements](01-product-requirements.md), [architecture](02-architecture-and-diagrams.md), and [implementation plan](05-implementation-plan.md).
+
+## Development measurement
+
+The fixture benchmark in `backend/evaluation/development.json` has eight scenarios drawn from one linked pilot source group. It exercises historical YoY/QoQ, aligned and reversed peer comparisons, and absent periods. In local fixture staging, the fixed retrieval version published 10 of 28 expected findings and the adaptive version published 28 of 28. All published numerical findings matched their reference labels (10/10 and 28/28). All published citation references resolved to eligible pinned fixture revisions (12/12 and 50/50). Adaptive material-change recall was 2/2. These results measure the controlled development corpus. The distinct locked benchmark and independent review of live narrative evidence remain release gates.

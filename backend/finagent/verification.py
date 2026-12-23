@@ -42,19 +42,22 @@ def fact_candidates(db: Session, targets: list[dict], revision_ids: list[int], *
     return candidates
 
 
-def _fixture_matches(fact: Fact, revision: EvidenceRevision):
-    raw = FIXTURE.read_bytes()
+def _fixture_matches(fact: Fact, revision: EvidenceRevision, filing: Filing):
+    raw = revision.raw_document or FIXTURE.read_bytes()
     if hashlib.sha256(raw).hexdigest() != revision.content_hash:
         return False
     data = json.loads(raw)
     return (
-        fact.metric == "revenue_from_operations" and fact.scale == "crore"
+        data["issuer_id"] == filing.issuer_id and data["accession"] == filing.accession
+        and data["exhibit"] == filing.exhibit and data["official_url"] == filing.official_url
+        and fact.metric == "revenue_from_operations" and fact.scale == "crore"
         and fact.currency == "INR" and fact.basis == "Ind AS" and fact.scope == "consolidated"
         and fact.period_type == "quarter"
         and any(
             item["period_start"] == fact.period_start.isoformat()
             and item["period_end"] == fact.period_end.isoformat()
             and Decimal(item["value"]) == fact.value
+            and item.get("locator", "PRD demonstration: consolidated revenue from operations") == fact.locator
             for item in data["facts"]
         )
     )
@@ -90,7 +93,7 @@ def verify_candidate(
         return None, "different_comparison_revision"
 
     if revision.source_mode == "fixture":
-        verified = issuer.id == "issuer_infosys" and _fixture_matches(fact, revision)
+        verified = _fixture_matches(fact, revision, filing)
     else:
         if not revision.raw_document or hashlib.sha256(revision.raw_document).hexdigest() != revision.content_hash:
             return None, "source_hash_mismatch"

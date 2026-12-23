@@ -20,7 +20,7 @@ docker compose up --build
 - Database readiness: http://localhost:8000/ready
 - PostgreSQL: localhost:5432 (development credentials in .env)
 
-Compose runs the migration and the fixture worker before starting the API. The worker seeds the two revenue observations from the PRD into a separate fixture revision. Re-running the worker is idempotent. The workspace shows fixture quarters explicitly.
+Compose runs the migration and intake initialization before starting the API and the investigation worker. The fixture worker seeds cited Infosys and Wipro revenue reference cases idempotently. Fixture quarters are labeled in the workspace.
 
 The default `DATA_MODE=fixture` requires no external credentials. For live intake, create a root `.env` and set `DATA_MODE=live` and `SEC_USER_AGENT=FinAgent Delta your-contact@example.com`. EDGAR provides its public submissions API without an API key. The contact email is sent only to the SEC in the request User-Agent.
 
@@ -42,6 +42,13 @@ uv run uvicorn finagent.main:app --reload
 ```
 
 If you already have native PostgreSQL 17 with pgvector installed, you can skip Docker entirely. Create a development database and role, ensure the role can enable the vector extension, and set DATABASE_URL to its connection URL before running the backend commands.
+
+In a separate backend terminal, start the durable investigation worker. It polls queued runs, and resumes interrupted ones from PostgreSQL checkpoints.
+
+```bash
+cd backend
+uv run python -m finagent.worker --investigations
+```
 
 In another terminal:
 
@@ -86,7 +93,7 @@ The NSE integrated filing endpoint is the public website's data interface and ma
 | Intake | SEC EDGAR, HTTPX, BeautifulSoup |
 | Development | Docker Compose, uv, npm, Pytest, GitHub Actions |
 
-Clerk authentication, Recharts comparisons, vector retrieval, the LangGraph flow follow the approved build order. Jev remains an optional evaluation variant. No model call is needed for the bootstrap.
+Clerk accounts scope investigation runs, saved reports and exports. The agent uses PostgreSQL full-text retrieval, deterministic calculations, optional Groq generation and Jev verification. Bootstrap and fixture evaluations require no model calls.
 
 ## Product and engineering documents
 
@@ -119,7 +126,7 @@ GET /v1/issuers/{issuer_id}/periods/{period_end}/peer?period_start=YYYY-MM-DD&pe
 
 ## Agentic evidence investigation
 
-Choose a reporting period in Historical or Peer, enter a research question, and select **Investigate evidence**. LangGraph pins eligible filing revisions, retrieves financial candidates and indexed disclosure excerpts, checks the original document hash and parsed fact locator, and can perform at most two targeted follow-up lookups. It publishes verified calculations and cited evidence, with a decision trace and explicit gaps. Graph checkpoints are persisted in PostgreSQL's `langgraph` schema. The local workflow works without model credentials.
+Choose a reporting period in Historical or Peer, enter a research question, and select **Investigate evidence**. LangGraph pins eligible filing revisions, retrieves financial candidates and indexed disclosure excerpts, checks the original document hash and parsed fact locator, and can perform at most two targeted follow-up lookups. It publishes verified calculations and cited evidence, with a decision trace and explicit gaps. Graph checkpoints are persisted in PostgreSQL's `langgraph` schema. The local workflow works without model credentials after account setup.
 
 Configure optional live models in the ignored root `.env`:
 
@@ -139,8 +146,39 @@ POST /v1/analysis-runs
 GET  /v1/analysis-runs/{run_id}
 ```
 
-The first endpoint queues an investigation and returns its run ID. The second returns status, trace and verified report. See [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence), [Groq structured outputs](https://console.groq.com/docs/structured-outputs) and the [TypeSafe Jev API](https://docs.typesafe.ai/api/system-one).
+Both endpoints require a verified Clerk session token. The first queues an investigation and returns its run ID. The second returns the owner’s status, trace and verified report. See [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence), [Groq structured outputs](https://console.groq.com/docs/structured-outputs) and the [TypeSafe Jev API](https://docs.typesafe.ai/api/system-one).
 
-## Next milestone
+## Accounts and saved reports
 
-Add authenticated private history, saved reports, CSV export, durable worker recovery and the locked evaluation benchmark.
+Create a development application in the [Clerk dashboard](https://dashboard.clerk.com/), open its API keys page, and set the two keys in the repository root `.env`:
+
+```env
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+CLERK_SECRET_KEY=sk_test_...
+CLERK_AUTHORIZED_PARTIES=http://localhost:3000,http://127.0.0.1:3000
+```
+
+Restart Next.js and FastAPI after configuring the keys. Sign in from the workspace header. The public company comparisons remain available before signing in. Each signed-in investigation is automatically saved under **My reports**. Its original pinned results, citations, gaps and trace are available after reopening the report. Download the cited CSV or submit evidence feedback from the report. The API independently verifies Clerk JWT signatures, issuer, expiry, session status and origin. Every private query is scoped to the verified account. Prior anonymous development runs remain unassigned.
+
+The investigation worker is required to process queued runs. It keeps a PostgreSQL advisory lock throughout each attempt, checkpoints graph state, recovers a completed checkpoint before publishing, and retries interrupted work within a three-attempt, fifteen-minute admission/recovery budget. A published result is immutable. The API permits three active runs per account by default (`MAX_ACTIVE_RUNS_PER_USER`). The readiness endpoint reports aggregate queue age and counts, and requests carry a request ID.
+
+## Staging and evaluation
+
+Run a separate, fixture-backed local stack without hosted model charges:
+
+```bash
+docker compose -p finagent-staging -f compose.yaml -f compose.staging.yaml up --build
+```
+
+The staging web app is at http://localhost:3001, API at http://localhost:8001 and PostgreSQL at localhost:55432. Add those web origins to your Clerk application if needed. The staging database and ports are isolated from development. With native PostgreSQL, use a separate database and set `DATABASE_URL` and `DATA_MODE=fixture`, then migrate and seed with the commands above.
+
+From the backend folder (against an isolated fixture database):
+
+```bash
+FINAGENT_INTEGRATION=1 uv run pytest
+uv run python -m finagent.evaluation
+```
+
+The development benchmark compares one-pass retrieval to the adaptive two-lookup workflow on eight revenue reference cases, with coverage, citation accuracy, material-change recall, gaps and latency by mode. The manifest groups linked source filings together. To evaluate a new independently annotated holdout, supply `--manifest path/to/locked.json`. Locked manifests require at least 24 cases, source hashes, independent review and disjoint source groups. `--hosted-models` explicitly enables Groq and Jev calls for the comparison.
+
+The locked human-reviewed release set, hosted-model support/cost evaluation and public staging deployment are pending. Development results do not certify release readiness.

@@ -112,7 +112,7 @@ def source_integrity(revision: EvidenceRevision) -> bool:
 
 
 def index_revision(db: Session, revision: EvidenceRevision, filing: Filing, start: date, end: date) -> int:
-    if revision.reporting_period_end != end or not source_integrity(revision):
+    if revision.source_mode == "fixture" or revision.reporting_period_end != end or not source_integrity(revision):
         return 0
     existing = db.scalar(select(func.count()).select_from(Passage).where(
         Passage.revision_id == revision.id, Passage.index_version == INDEX_VERSION,

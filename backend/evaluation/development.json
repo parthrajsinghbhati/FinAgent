@@ -1,0 +1,180 @@
+{
+  "name": "reference-revenue-development",
+  "split": "development",
+  "source_mode": "fixture",
+  "cases": [
+    {
+      "id": "infosys-yoy",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "primary_issuer_id": "issuer_infosys",
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "baseline": "yoy"
+      },
+      "expected": {
+        "INFY reported value": "49244",
+        "INFY absolute change": "4754",
+        "INFY growth": "10.69"
+      },
+      "expected_material": [
+        "INFY growth"
+      ],
+      "required_gaps": [],
+      "source_groups": [
+        "infosys-september-2026"
+      ]
+    },
+    {
+      "id": "infosys-qoq",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "primary_issuer_id": "issuer_infosys",
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "baseline": "qoq"
+      },
+      "expected": {
+        "INFY reported value": "49244",
+        "INFY absolute change": "1033",
+        "INFY growth": "2.14"
+      },
+      "required_gaps": [],
+      "source_groups": [
+        "infosys-september-2026"
+      ]
+    },
+    {
+      "id": "wipro-yoy",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "primary_issuer_id": "issuer_wipro",
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30"
+      },
+      "expected": {
+        "WIPRO reported value": "24752.7",
+        "WIPRO absolute change": "2055.4",
+        "WIPRO growth": "9.06"
+      },
+      "expected_material": [
+        "WIPRO growth"
+      ],
+      "required_gaps": [],
+      "source_groups": [
+        "wipro-september-2026-and-2025"
+      ]
+    },
+    {
+      "id": "aligned-peer",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "mode": "peer",
+        "primary_issuer_id": "issuer_infosys",
+        "peer_issuer_id": "issuer_wipro",
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30"
+      },
+      "expected": {
+        "INFY reported value": "49244",
+        "INFY absolute change": "4754",
+        "INFY growth": "10.69",
+        "WIPRO reported value": "24752.7",
+        "WIPRO absolute change": "2055.4",
+        "WIPRO growth": "9.06",
+        "INFY − WIPRO difference": "24491.3",
+        "INFY − WIPRO YoY spread": "1.63"
+      },
+      "required_gaps": [],
+      "source_groups": [
+        "infosys-september-2026",
+        "wipro-september-2026-and-2025"
+      ]
+    },
+    {
+      "id": "reversed-peer",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "mode": "peer",
+        "primary_issuer_id": "issuer_wipro",
+        "peer_issuer_id": "issuer_infosys",
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30"
+      },
+      "expected": {
+        "INFY reported value": "49244",
+        "INFY absolute change": "4754",
+        "INFY growth": "10.69",
+        "WIPRO reported value": "24752.7",
+        "WIPRO absolute change": "2055.4",
+        "WIPRO growth": "9.06",
+        "WIPRO − INFY difference": "-24491.3",
+        "WIPRO − INFY YoY spread": "-1.63"
+      },
+      "required_gaps": [],
+      "source_groups": [
+        "infosys-september-2026",
+        "wipro-september-2026-and-2025"
+      ]
+    },
+    {
+      "id": "missing-peer-quarter",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "mode": "peer",
+        "primary_issuer_id": "issuer_infosys",
+        "peer_issuer_id": "issuer_wipro",
+        "period_start": "2026-04-01",
+        "period_end": "2026-06-30"
+      },
+      "expected": {
+        "INFY reported value": "48211"
+      },
+      "required_gaps": [
+        "missing_period"
+      ],
+      "source_groups": [
+        "infosys-september-2026",
+        "wipro-september-2026-and-2025"
+      ]
+    },
+    {
+      "id": "missing-wipro-qoq-baseline",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "primary_issuer_id": "issuer_wipro",
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+        "baseline": "qoq"
+      },
+      "expected": {
+        "WIPRO reported value": "24752.7"
+      },
+      "required_gaps": [
+        "missing_period"
+      ],
+      "source_groups": [
+        "wipro-september-2026-and-2025"
+      ]
+    },
+    {
+      "id": "missing-infosys-earlier-baseline",
+      "group": "linked-september-2026-pilot",
+      "goal": {
+        "primary_issuer_id": "issuer_infosys",
+        "period_start": "2025-07-01",
+        "period_end": "2025-09-30",
+        "baseline": "yoy"
+      },
+      "expected": {
+        "INFY reported value": "44490"
+      },
+      "required_gaps": [
+        "missing_period"
+      ],
+      "source_groups": [
+        "infosys-september-2026"
+      ]
+    }
+  ]
+}
