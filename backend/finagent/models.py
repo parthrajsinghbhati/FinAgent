@@ -133,3 +133,38 @@ class ReportFeedback(Base):
     finding_index: Mapped[int | None] = mapped_column(Integer)
     message: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MarketSession(Base):
+    __tablename__ = "market_sessions"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    status: Mapped[str] = mapped_column(String(20))
+    official_url: Mapped[str] = mapped_column(Text)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    raw_archive: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+
+
+class MarketPrice(Base):
+    __tablename__ = "market_prices"
+    __table_args__ = (UniqueConstraint("trade_date", "isin", "symbol"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trade_date: Mapped[date] = mapped_column(ForeignKey("market_sessions.trade_date"), index=True)
+    isin: Mapped[str] = mapped_column(String(12))
+    symbol: Mapped[str] = mapped_column(String(20))
+    close: Mapped[Decimal] = mapped_column(Numeric(20, 6))
+    traded_volume: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    raw_close: Mapped[str] = mapped_column(String(40))
+    source_row: Mapped[int] = mapped_column(Integer)
+
+
+class BenchmarkSession(Base):
+    __tablename__ = "benchmark_sessions"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    status: Mapped[str] = mapped_column(String(20))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    raw_archive: Mapped[bytes | None] = mapped_column(LargeBinary)

@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -13,8 +14,12 @@ from finagent.auth import Owner
 from finagent.reports import owned_run, router as reports_router
 from finagent.catalog import search_catalog
 from finagent.config import settings
+from finagent.dcf import DcfAssumptions, dcf_report
 from finagent.db import get_session
 from finagent.financial_facts import fact_output
+from finagent.fundamentals import fundamentals_report
+from finagent.valuation import valuation_report
+from finagent.risk import DEFAULT_RATE, DEFAULT_WEIGHT, risk_report
 from finagent.historical import Period, load_history
 from finagent.intake import has_live_source, refresh_issuer
 from finagent.investigations import QueueLimitError, create_run, run_output
@@ -241,6 +246,79 @@ def peer_subject(issuer: Issuer, source_response: Response, has_period: bool) ->
         intake_message=source_response.headers.get("X-Intake-Message"),
         has_selected_period=has_period,
     )
+
+
+@app.get("/v1/issuers/{issuer_id}/periods/{period_end}/fundamentals")
+def issuer_fundamentals(issuer_id: str, period_end: date, db: Database, response: Response,
+                        period_start: date | None = None):
+    periods = list_periods(issuer_id, db, response)
+    selected = requested_period(periods, period_end, period_start)
+    issuer = db.get(Issuer, issuer_id)
+    return fundamentals_report(db, issuer, selected.start, selected.end)
+
+
+@app.get("/v1/issuers/{issuer_id}/periods/{period_end}/valuation")
+def issuer_valuation(issuer_id: str, period_end: date, db: Database, response: Response,
+                     period_start: date | None = None, peer_issuer_id: str | None = None,
+                     price_date: date | None = None):
+    if peer_issuer_id == issuer_id:
+        raise HTTPException(status_code=422, detail="Choose two distinct companies.")
+    periods = list_periods(issuer_id, db, response)
+    selected = requested_period(periods, period_end, period_start)
+    issuer = db.get(Issuer, issuer_id)
+    peer = db.get(Issuer, peer_issuer_id) if peer_issuer_id else None
+    if peer_issuer_id and not peer:
+        raise HTTPException(status_code=404, detail="Peer issuer not found.")
+    if peer:
+        list_periods(peer.id, db, Response())
+    try:
+        report = valuation_report(db, issuer, peer, selected.start, selected.end, price_date)
+        db.commit()
+        return report
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/issuers/{issuer_id}/risk")
+def issuer_risk(
+    issuer_id: str, db: Database, end: date | None = None,
+    peer_issuer_id: Annotated[str | None, Query(max_length=40)] = None,
+    days: Literal["45", "90"] = "45",
+    weight: Annotated[Decimal, Query(ge=0, le=100, decimal_places=4)] = DEFAULT_WEIGHT,
+    rate: Annotated[Decimal, Query(ge=0, le=25, decimal_places=4)] = DEFAULT_RATE,
+):
+    if peer_issuer_id == issuer_id:
+        raise HTTPException(status_code=422, detail="Choose two distinct companies.")
+    issuer = db.get(Issuer, issuer_id)
+    peer = db.get(Issuer, peer_issuer_id) if peer_issuer_id else None
+    if not issuer or (peer_issuer_id and not peer):
+        raise HTTPException(status_code=404, detail="Issuer not found.")
+    try:
+        return risk_report(db, issuer, peer, end, int(days), weight, rate)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/issuers/{issuer_id}/periods/{period_end}/dcf")
+def issuer_dcf(issuer_id: str, period_end: date, db: Database, response: Response,
+               assumptions: Annotated[DcfAssumptions, Depends()],
+               period_start: date | None = None, peer_issuer_id: str | None = None,
+               price_date: date | None = None):
+    if issuer_id == peer_issuer_id:
+        raise HTTPException(status_code=422, detail="Choose two distinct companies.")
+    selected = requested_period(list_periods(issuer_id, db, response), period_end, period_start)
+    issuer = db.get(Issuer, issuer_id)
+    peer = db.get(Issuer, peer_issuer_id) if peer_issuer_id else None
+    if peer_issuer_id and not peer:
+        raise HTTPException(status_code=404, detail="Peer issuer not found.")
+    if peer:
+        list_periods(peer.id, db, Response())
+    try:
+        report = dcf_report(db, issuer, peer, selected.start, selected.end, price_date, assumptions)
+        db.commit()
+        return report
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/v1/issuers/{issuer_id}/periods/{period_end}/peer", response_model=PeerReport)

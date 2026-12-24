@@ -98,3 +98,34 @@ The implemented investigation body uses `period_end` and `period_start` for exac
 | Check claim support | Candidate narrative and eligible citations. Returns publishable support or a reason to omit. If Jev is enabled, record the pinned judge version and decision. |
 
 See the [product requirements](01-product-requirements.md), [architecture](02-architecture-and-diagrams.md), and [evaluation plan](04-evaluation-and-release.md).
+
+
+## V2 financial statement and ratio contract
+
+`GET /v1/issuers/{issuer_id}/periods/{period_end}/fundamentals?period_start=...` returns income, balance sheet and cash flow statement summaries, selected reporting scope and basis, and calculated indicators from immutable official filing documents. A peer calls the same endpoint with the same selected reporting dates.
+
+Each statement line carries its metric, normalized decimal value, original label and value, currency, basis, scope, reporting start/end (null start for a point-in-time balance), revision ID, content hash, official URL and source locator. Each ratio carries a label, category, decimal value or explicit gap, scale, formula, measurement period and input statement lines. Cash flow may use a published half-year or annual window ending on the selected date. Returns and turnover use corresponding opening and closing balances where available. Company coverage has no implied missing-value substitution.
+
+## V2 comparable valuation contract
+
+`GET /v1/issuers/{issuer_id}/periods/{period_end}/valuation?period_start=...&peer_issuer_id=...&price_date=...` returns a primary subject and an optional peer. The optional `price_date` sets the latest session to consider. The response includes the actual `price_date`, archive URL, latest eligible research date and publication cutoff. The service uses one NSE session for both companies. Eligible closes are at least 30 calendar days old and use the unadjusted final NSE EQ series, matched by symbol and ordinary-share ISIN. Source records include the closing archive hash, original decimal and CSV row locator. Historical prices can be reused for valuation snapshots; return analysis requires a corporate-action treatment.
+
+A subject includes the share count's reporting date and rows with an exact decimal string or a gap, scale, formula and input evidence. Market capitalization uses the dated close and latest eligible filed share count. Trailing values use an exact fiscal year, four matching quarterly periods, or the preceding fiscal year plus current year-to-date minus comparable year-to-date. The calculator suppresses unusable multiples when required inputs are missing or denominators are nonpositive. Enterprise value and operating EBITDA follow the proxy formulas in the response. Relative valuation requires the same industry classification, accounting basis and reporting scope. For operating companies, up to four methodology-specific implied prices are available when supported. Bank, NBFC and insurer filings use eligible equity multiples, with gaps for generic operating multiples. Bank book equity uses the sum of reported capital and reserves and surplus.
+
+## V2 intrinsic valuation contract
+
+`GET /v1/issuers/{issuer_id}/periods/{period_end}/dcf` accepts `period_start`, `price_date`, an optional `peer_issuer_id` and the query assumptions `risk_free`, `beta`, `equity_premium`, `cost_of_debt`, `tax_rate`, `forecast_growth` and `terminal_growth`. All rate inputs use percentage points. Beta is dimensionless. The optional price date follows the same eligibility and fallback rules as comparable valuation.
+
+The cash base uses consolidated or standalone NSE statements compatible with the selected period. It combines reported operating cash flow and after-tax cash interest included in operating cash flow, then deducts net capital expenditure and reported financing lease payments. Missing required lines produce a gap. The model uses market capitalization and reported borrowings for WACC weights and uses reported cash, borrowings and minority interest in the equity bridge. It calculates five annual projections, terminal value, and a 3-by-3 sensitivity table using one percentage point on each side of base WACC and terminal growth. Nonpositive discount rates and rates at or below terminal growth are unavailable. Per-share estimates are floored at zero when modeled residual equity is negative.
+
+The response echoes assumptions, selected pricing and financial dates, historical evidence, CAPM and WACC, the optional scenario and a deterministic assessment. The assessment links its inputs through the same cited evidence rows. It can discuss peer P/E when industry, basis and scope agree. Beta and rate defaults are illustrative assumptions. Measured market risk is a separate contract.
+
+## V2 risk and portfolio contract
+
+`GET /v1/issuers/{issuer_id}/risk` accepts optional `end`, `days` (45 or 90 calendar days), `peer_issuer_id`, `weight` (primary weight from 0 to 100 percent), and `rate` (annual effective risk-free assumption in percentage points). The latest allowed date is the same as valuation. The response reports requested and actual window bounds, the count of daily returns, aligned metrics, a path indexed to 100, optional pair correlation, corporate actions and source evidence. Fixture mode returns a coverage gap.
+
+Returns use consecutive official equity closes and the Nifty 50 price index. The first observation sets the base. Verified split and bonus factors adjust subsequent price relatives. Cash dividends are excluded and unresolved actions truncate the usable window. With a peer, metrics use the common sequence. A minimum of 20 daily observations is required. Each archive input carries a source URL, CSV row locator and SHA-256 hash.
+
+Period return compounds simple daily returns. Annualized volatility uses daily sample standard deviation and 252 trading days. Beta uses sample covariance divided by the benchmark's sample variance. Sharpe uses the same annualization and converts the annual risk-free assumption to an effective daily rate. Maximum drawdown measures the worst decline from a previous peak of the compounded series. The portfolio uses constant weights with daily rebalancing and excludes fees, taxes and trading costs. Undefined statistics are null.
+
+Planned extensions include multi-peer summary statistics and additional verified market-history coverage.

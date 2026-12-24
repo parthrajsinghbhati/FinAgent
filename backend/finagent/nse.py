@@ -77,6 +77,12 @@ def filing_candidates(payload: object, symbol: str, segment: str) -> list[dict]:
     return sorted(candidates, key=lambda row: (row["end"], row["scope"] == "consolidated", row["accepted_at"]), reverse=True)
 
 
+class NseHttpError(IntakeError):
+    def __init__(self, status_code: int):
+        super().__init__(f"NSE returned HTTP {status_code}.")
+        self.status_code = status_code
+
+
 class NseClient:
     def __init__(self, *, transport: httpx.BaseTransport | None = None):
         self.warning: str | None = None
@@ -109,7 +115,7 @@ class NseClient:
                         delay = min(5, int(delay)) if delay.isdigit() else 2
                     else:
                         if response.status_code != 200:
-                            raise IntakeError(f"NSE returned HTTP {response.status_code}.")
+                            raise NseHttpError(response.status_code)
                         raw = bytearray()
                         for chunk in response.iter_bytes():
                             raw.extend(chunk)

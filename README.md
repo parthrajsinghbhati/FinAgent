@@ -182,3 +182,20 @@ uv run python -m finagent.evaluation
 The development benchmark compares one-pass retrieval to the adaptive two-lookup workflow on eight revenue reference cases, with coverage, citation accuracy, material-change recall, gaps and latency by mode. The manifest groups linked source filings together. To evaluate a new independently annotated holdout, supply `--manifest path/to/locked.json`. Locked manifests require at least 24 cases, source hashes, independent review and disjoint source groups. `--hosted-models` explicitly enables Groq and Jev calls for the comparison.
 
 The locked human-reviewed release set, hosted-model support/cost evaluation and public staging deployment are pending. Development results do not certify release readiness.
+
+
+## V2 financial research
+
+The Financials workspace reads existing official filing revisions and calculates period-aligned liquidity, solvency, profitability, efficiency and cash flow indicators. Expanding a ratio reveals its formula, reporting windows, original source values and official filing links. Selecting a peer in the Peer view and then opening Financials shows the two companies' indicators side by side. Missing statement inputs and unsupported reporting formats are explicit gaps.
+
+Open **Valuation** after selecting a company, or choose a comparable company from **Peer** and then open **Valuation**. The site automatically loads a historical NSE close, the last published eligible share count and the selected reporting period. Each multiple shows the calculation and links to the closing archive and filings. The workspace uses prices at least 30 days old. If a requested date has no eligible closing archive, the app looks back up to nine calendar days and displays the actual session it used. [NSE daily reports](https://www.nseindia.com/all-reports)
+
+Open Financials or Valuation from any Nifty 500 company with an eligible reporting period. FinAgent retrieves evidence on demand and supports operating-company, banking, NBFC and insurance statement formats. Banks and insurers use sector-appropriate indicators. Missing filings, unavailable ratios and incompatible peer inputs are shown in the workspace. Listed trusts need dedicated per-unit valuation inputs. The comparison supports one peer and reports indicative values by method for companies with the same industry classification. Enterprise value and operating EBITDA use the displayed proxy formulas. Both companies use the same closing session.
+
+Open **DCF** to estimate value from a five-year cash-flow scenario. The model uses a verified trailing cash-flow proxy, CAPM and WACC, the historical NSE close, and an editable set of return, growth and tax assumptions. The sensitivity table changes WACC and terminal growth while holding forecast cash-flow growth fixed. Open the historical inputs to inspect the filing dates, amounts and calculations. A compatible selection in **Peer** adds relative P/E context to the research assessment.
+
+The scenario uses illustrative starting assumptions. Bank, insurer and trust formats require separate valuation models.
+
+Open **Risk** from a company to compare historical price performance with the Nifty 50. Set a 45- or 90-calendar-day window and add any eligible EQ stock for an illustrative daily-rebalanced portfolio. The view shows price return, annualized volatility, beta, drawdown, Sharpe ratio and pairwise correlation. Expand the evidence to inspect the exchange archives and corporate-action history. Cash dividends are excluded and verified splits and bonuses are adjusted. An uncached window takes longer while FinAgent retrieves the daily archives. [NSE daily reports](https://www.nseindia.com/all-reports)
+
+See the [V2 product requirements](docs/01-product-requirements.md) and [implementation task list](docs/05-implementation-plan.md) for remaining coverage and release work.

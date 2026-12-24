@@ -1,9 +1,39 @@
 # FinAgent Delta product requirements
 
-**Status** Final v1 scope for implementation  
-**Updated** 10 December 2026
+**Status** V2 product requirements, with V1 features implemented
+
+**Updated** 23 December 2026
 
 FinAgent Delta is an Indian equities earnings workspace. Enter a company name and the app fetches its official disclosures automatically. See where revenue, profit and margins moved, compare them with past quarters or a peer, and open the source behind any result.
+
+## Investment research expansion
+
+FinAgent provides a cited research assessment of listed Indian equities that combines financial health, valuation, cash generation and market risk. It presents evidence-backed strengths, weaknesses, relative valuation and uncertainties. Any valuation conclusion is conditional on the displayed assumptions and data coverage. The user makes the investment decision.
+
+Company search, on-demand official filing intake, financial analysis and comparable valuation cover the Nifty 500 catalog. Each company shows what its verified filings and dated market inputs support. Preserve sector-specific statement and ratio definitions and show gaps for unsupported inputs or formulas.
+
+| Area | Requirement |
+|---|---|
+| Financial statements | Retrieve consolidated income statements, balance sheets and cash flow summaries from official disclosures. Preserve actual reporting windows, point-in-time balances, currency, scope and source locations. |
+| Fundamentals | Liquidity, leverage, profitability, efficiency and cash conversion with period-aligned calculations, peer context and visible input citations. Allow unavailable indicators when required inputs are missing. |
+| Comparable company valuation | Date-aligned share prices, share counts, market capitalization, P/E, P/B, P/S, EV/Revenue and EV/EBITDA when supported. Select comparable industry peers and show ranges and dispersion; avoid negative or nonmeaningful denominators. |
+| Intrinsic valuation | Scenario-based cash flow forecasts, CAPM and WACC, DCF and sensitivity ranges with explicit assumptions and source-backed historical inputs. Require a sustainable terminal growth assumption below the discount rate. |
+| Risk and portfolio | Historical returns, volatility, beta, drawdown, Sharpe ratio, correlation and an illustrative two-stock portfolio analysis with aligned market data. |
+| Research assessment | Summarize financial health, valuation and risk, include positive and negative evidence and state what remains uncertain. Show missing or conflicting data and preserve cited inputs. |
+
+### V2 acceptance criteria
+
+| ID | Feature | Acceptance |
+|---|---|---|
+| FR-08 | Statements | Each available statement line opens its source, exact period and table or XBRL locator. Cash flow durations and instant balance sheet dates remain explicit. |
+| FR-09 | Financial ratios | Calculations reproduce from the cited inputs, use consistent measurement windows, reject inappropriate denominators, and show missing-data gaps. |
+| FR-10 | Comparable valuation | Use a dated price snapshot and compatible earnings, balance-sheet and cash-flow measures; independently cite each peer. |
+| FR-11 | Intrinsic valuation | Provide a reproducible base scenario and sensitivity ranges with explicit dates, forecast variables and discount-rate assumptions. |
+| FR-12 | Risk and portfolio | Returns and benchmark series use aligned dates and disclose price/total-return treatment and corporate actions. Portfolio output is scenario-based. |
+| FR-13 | Research assessment | Distinguish reported evidence, calculated metrics and assumptions. Describe the case for and against the investment with uncertainties. |
+| FR-14 | Data rights and release | Market data access must comply with its provider terms; any public stock-specific research functionality requires appropriate regulatory review. |
+
+Methodology references include [CFA financial analysis](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/financial-analysis-techniques), [market-based valuation](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/market-based-valuation-price-enterprise-value-multiples), [DCF valuation](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/lectures/approach.html), and [portfolio risk and return](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/portfolio-risk-return-part-1).
 
 ## Revised company coverage
 
@@ -13,17 +43,17 @@ Following the initial Infosys/Wipro pilot, the user expanded the release univers
 
 The first user is a research associate, finance student, or investor following Indian IT services companies. They currently locate results across disclosures, align reporting periods, and manually check whether the figures are comparable. FinAgent Delta gives them a repeatable first pass with an audit trail.
 
-## First release scope
+## Existing release scope
 
 | Area | Decision |
 |---|---|
-| Companies | Infosys and Wipro. Search by company name or exchange symbol against a supported-company catalog. Both publish consolidated Ind AS results in official Form 6-K exhibits. [Infosys exhibit](https://www.sec.gov/Archives/edgar/data/1067491/000106749126000042/exv99w03.htm) · [Wipro exhibit](https://www.sec.gov/Archives/edgar/data/1123799/000119312526426839/d118455dex991.htm) |
-| Sources | Automatically discover and download issuer-filed exhibits through the free public SEC EDGAR APIs and archives. The underlying financial disclosures are for Indian companies. Source access requires no paid feed. Hosting and optional hosted models are separate costs. [SEC public APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) |
+| Companies | Nifty 500 catalog, with Infosys and Wipro as reference companies for comparable consolidated Ind AS analysis. [Infosys exhibit](https://www.sec.gov/Archives/edgar/data/1067491/000106749126000044/exv99w06.htm) · [Wipro NSE result](https://nsearchives.nseindia.in/corporate/ixbrl/INTEGRATED_FILING_INDAS_201410_15102026160931_iXBRL_WEB.html) |
+| Sources | Automatically discover NSE integrated financial XBRL disclosures and official SEC EDGAR exhibits for Infosys. Preserve the filing source and dates. Market-price data has separate source permissions. [NSE data policy](https://betanseapi.nseindia.com/static/market-data/nse-data-policy) · [SEC public APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) |
 | Historical comparison | Default to the latest verified quarter and year-over-year comparison. Offer quarter-over-quarter when the immediately preceding comparable quarter is available and chart up to four consecutive quarters, with gaps shown explicitly. |
 | Peer comparison | Add one supported peer. Align the peer with the primary company's selected quarter. Offer earlier common periods when available. Show a missing peer quarter explicitly and keep the selected period unchanged until the user selects another. |
 | Core metrics | Revenue from operations, profit attributable to owners, basic EPS on a matching earnings basis, and operating margin where a supported definition is available. Peer rows compare levels and eligible year-over-year growth or margin changes. Present peer EPS as per-share context. |
 | Output | Company overview, Historical and Peer tabs, material changes and exceptions, source drawer, decision trace, saved analysis, and CSV export. |
-| Later releases | More issuers, annual comparisons, portfolio and watchlists, market prices, news, chats, and formatted PDF exports. TCS is a candidate when a dependable automatic source is verified. |
+| Established V1 scope boundary | The V2 requirements above extend financial statements, market data and portfolio analysis. Watchlists, news, chats, formatted PDF exports and wider sector validation remain later scope. |
 
 ## Screen behavior
 
@@ -31,7 +61,8 @@ The first user is a research associate, finance student, or investor following I
 2. **Historical tab.** Show a quarterly chart and a table. Toggle between the year-ago quarter and previous quarter. The cards and table have sources. Missing points break the trend line and carry a reason.
 3. **Peer tab.** Choose one peer. Show both companies in a single side-by-side table with the shared quarter above it. Each cell opens its own source. Incompatible figures may appear as individually labeled context with no calculated spread.
 4. **What changed.** Rank usable changes under a visible product policy. Show evidence-supported management commentary and a separate list of mismatches, unresolved conflicts, and missing figures.
-5. **Evidence and history.** Selecting a figure opens its original table or passage, reporting basis, and formula when applicable. The run history shows which source was searched again and why. Saved views and their CSVs use the original pinned evidence.
+5. **Financials and valuation.** View consolidated statement summaries and cited ratios, compare a selected peer, and inspect dated multiples, scenario valuations and risk as those capabilities become available.
+6. **Evidence and history.** Selecting a figure opens its original table or passage, reporting basis, and formula when applicable. The run history shows which source was searched again and why. Saved views and their CSVs use the original pinned evidence.
 
 ## Acceptance criteria
 

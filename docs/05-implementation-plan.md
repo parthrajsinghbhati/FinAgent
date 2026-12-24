@@ -34,3 +34,18 @@ Search Infosys and let FinAgent Delta retrieve its official results. Open the Hi
 Select the generation model and whether Jev ships after benchmark runs. Confirm the cache freshness threshold and concurrency limit through staging measurements. Keep broader company coverage, uploads, formatted PDFs, and a live watchlist outside the first release.
 
 Use the [final PRD](01-product-requirements.md) for scope, the [architecture](02-architecture-and-diagrams.md) for workflow, the [API contracts](03-data-and-api-contracts.md) for implementation, and the [evaluation plan](04-evaluation-and-release.md) for release decisions.
+
+
+## V2 implementation tasks
+
+| Task | Status | Work | Exit evidence |
+|---|---|---|---|
+| 1. Financial statements and ratios | Pilot verified | Extend official statement extraction, financial ratios and financial health workspace. | Infosys and Wipro statement lines and period-compatible indicators resolve to original filing locations; missing inputs become gaps. |
+| 2. Market data and comparable valuation | Catalog-wide on-demand workflow, representative live checks | Historical NSE closes, reconciled filed share counts, sector-aware multiples and single-peer implied values. | Validate additional issuers and market sessions, add listed-trust metrics, multiple eligible peers, peer medians and dispersion, and review market-data permissions before public release. |
+| 3. Intrinsic valuation and research assessment | Operating-company pilot verified | Cited trailing cash flow, editable CAPM/WACC and forecast assumptions, five-year DCF and sensitivity. Conditional assessment covers cash generation, relative valuation when eligible, and sensitivity. | Validate additional issuers and periods. Review the linked Risk workspace and add dedicated sector valuation models when supported. |
+| 4. Risk and portfolio analysis | Reference pair verified | 45- and 90-day historical risk against the Nifty 50, cited closing series, corporate-action treatment and two-stock portfolio simulation. | Extend validation across more issuer pairs and trading windows. Review additional corporate-action cases during release evaluation. |
+| 5. Release evaluation | Pending | Expand representative fixtures, compare verification approaches, harden integration tests, staging and demo documentation. | Representative companies across the catalog work through the workspace, saved evidence remains inspectable, and rollout limitations are documented. |
+
+Task 1 currently exposes three statement summaries and 21 indicators. Live September 2026 evidence supports 18 Infosys and 20 Wipro calculations; unavailable inputs are labeled.
+
+Coverage targets the Nifty 500. Validate additional peer sets and sector-specific definitions as part of the coverage expansion. Independent locked evaluation, licensed public market data and public release checks remain separate release gates. Complete and verify each task before expanding its coverage.

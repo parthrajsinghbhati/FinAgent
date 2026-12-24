@@ -49,3 +49,35 @@ See the [product requirements](01-product-requirements.md), [architecture](02-ar
 ## Development measurement
 
 The fixture benchmark in `backend/evaluation/development.json` has eight scenarios drawn from one linked pilot source group. It exercises historical YoY/QoQ, aligned and reversed peer comparisons, and absent periods. In local fixture staging, the fixed retrieval version published 10 of 28 expected findings and the adaptive version published 28 of 28. All published numerical findings matched their reference labels (10/10 and 28/28). All published citation references resolved to eligible pinned fixture revisions (12/12 and 50/50). Adaptive material-change recall was 2/2. These results measure the controlled development corpus. The distinct locked benchmark and independent review of live narrative evidence remain release gates.
+
+
+## V2 acceptance checks
+
+- Reproduce statement data from the original Infosys and Wipro disclosures, including exact balance dates and income or cash flow durations.
+- Test ratios independently with known expected outputs, zero denominators and unavailable inputs, and verify that quarter and half-year observations are never mixed.
+- Match price snapshots by date and security identity; distinguish trailing and forecast multiples, exclusions and market-data gaps.
+- Test discount-rate and terminal-growth boundaries, scenario monotonicity, reproducible metrics, and no unsupported investment conclusions.
+- Align historical price and benchmark dates for risk calculations; disclose corporate-action handling, annualization and assumptions.
+- Validate the complete pilot research flow before expanding to diverse sectors. Independent release review and market-data and regulatory permissions remain gates for public deployment.
+
+
+## V2 valuation verification
+
+The local live-mode pilot used consolidated 30 September 2026 statements and the 23 November 2026 NSE EQ close. Infosys returned P/E of 14.56×, P/B of 4.52× and proxy EV/EBITDA of 9.44×. Wipro returned 14.08×, 2.35× and 10.41× respectively. Both returned all five multiples with official source references, and the comparison returned four single-peer implied values. The unit checks cover ambiguous or wrong-series close rows, publication cutoff, filing identity, trailing-period completeness and nonpositive denominators. [NSE daily reports](https://www.nseindia.com/all-reports)
+
+
+The expanded live sample also used Bajaj Finance, HDFC Bank, ICICI Lombard, Nestlé India, Reliance Industries, SBI Life and TCS. All nine companies returned three statement sections, a cited share count and at least one supported valuation multiple. Tests covered standalone insurance statements, sector-specific indicators and share totals that reconcile with a subset of the disclosed categories. The listed-trust feed returned no eligible filings for Embassy or Bagmane in this check. Listed-trust valuation still requires verified unit-level inputs, and coverage across the rest of the catalog remains to be independently verified.
+
+The public rollout still requires market-data use and licensing review, independently reviewed evaluation, and coverage checks across additional peer groups and sectors. The pilot currently uses a 30-day historical price delay for its educational research workspace. [NSE market data policy](https://betanseapi.nseindia.com/static/market-data/nse-data-policy)
+
+
+## V2 DCF verification
+
+The live checks used the 23 November 2026 official NSE close and financials ending 30 September 2026. Infosys, Wipro and Reliance returned cited trailing cash flow, CAPM and WACC outputs, five forecasts and a sensitivity grid. Increasing Infosys's assumed cash-flow growth changed its estimate. A terminal growth rate above WACC suppressed the valuation, out-of-range assumptions returned a validation error, and the HDFC Bank example surfaced the financial-sector model gap. These checks establish scenario behavior on the sampled source data.
+
+
+## V2 risk verification
+
+The live Infosys–Wipro example used the Nifty 50 price index and the 23 November 2026 close. A 45-calendar-day request yielded 29 aligned returns and a 90-day request yielded 60. Both included source links for every close. A 100% Infosys scenario matched the Infosys series. An 80% scenario changed the portfolio return. Risk tests cover benchmark identity and date, split/bonus treatment, gaps in listed closes, missing corporate-action identity, and undefined statistics at zero variance.
+
+The workspace uses an editable risk-free assumption, price returns excluding cash dividends, and a daily-rebalanced two-stock simulation. Validate more issuer pairs, corporate actions and trading windows before broader release. [Nifty 50 methodology and index information](https://www.niftyindices.com/indices/equity/broad-based-indices/NIFTY--50)
