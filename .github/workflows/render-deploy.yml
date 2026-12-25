@@ -1,0 +1,27 @@
+name: Deploy API to Render
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/render-deploy.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+    steps:
+      - name: Trigger the Render deployment
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "Configure RENDER_DEPLOY_HOOK in the repository Actions secrets."
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 30 --request POST --output /dev/null "$RENDER_DEPLOY_HOOK"

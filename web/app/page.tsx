@@ -21,7 +21,9 @@ type CatalogSummary = { count: number; checked_at: string | null };
 
 const api = process.env.FINAGENT_API_URL ?? "http://127.0.0.1:8000";
 
-async function request(path: string, timeout = 5000) {
+const apiReadTimeout = api.startsWith("https://") ? 90_000 : 5_000;
+
+async function request(path: string, timeout = apiReadTimeout) {
   const response = await fetch(`${api}${path}`, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw new Error("API unavailable");
   return response;

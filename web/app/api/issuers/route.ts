@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   try {
     const response = await fetch(`${api}/v1/issuers?${params}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(api.startsWith("https://") ? 90_000 : 5_000),
     });
     if (!response.ok) throw new Error("Catalog unavailable");
     return NextResponse.json(await response.json());
