@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 from datetime import date
+import httpx
 from pydantic import SecretStr
 
 from finagent import agent_graph, agent_models
@@ -28,6 +29,24 @@ def test_jev_rejects_below_threshold(monkeypatch):
     passage = {"passage_id": 1, "text": "Official filing note includes a discussion of a tax provision and associated accounting expenses."}
     accepted, rejected, _ = agent_models.evidence_notes("Why did revenue change?", [passage])
     assert not accepted and rejected[0]["reason"] == "jev_below_threshold"
+
+
+def test_jev_timeout_preserves_the_attributed_excerpt(monkeypatch):
+    monkeypatch.setattr(agent_models.settings, "groq_api_key", SecretStr("test-only"))
+    monkeypatch.setattr(agent_models.settings, "typesafe_api_key", SecretStr("test-only"))
+    monkeypatch.setattr(agent_models.settings, "jev_enabled", True)
+    text = "Official filing notes a change in employee benefit expenses during the quarter."
+    proposal = ClaimProposal(passage_id=1, quote=text, claim="Employee benefit expenses increased.")
+    monkeypatch.setattr(agent_models, "groq_structured", lambda *_: agent_models.ClaimBatch(claims=[proposal]))
+
+    def timeout(*_):
+        raise httpx.ReadTimeout("provider unavailable")
+
+    monkeypatch.setattr(agent_models, "judge_proposals", timeout)
+    accepted, rejected, mode = agent_models.evidence_notes("What changed?", [{"passage_id": 1, "issuer_id": "issuer", "text": text}])
+    assert mode == "jev_unavailable" and not rejected
+    assert accepted[0]["claim"] == text
+    assert accepted[0]["verification"] == "verified_excerpt" and accepted[0]["judge"] is None
 
 
 def test_nse_passage_retrieval_keeps_exact_period():

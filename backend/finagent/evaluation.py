@@ -5,12 +5,17 @@ import json
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
+import re
 from statistics import median, quantiles
 from time import perf_counter
+
+from sqlalchemy import select
 
 from finagent.agent_goal import prepare_goal
 from finagent.agent_graph import build_graph
 from finagent.config import settings
+from finagent.db import SessionLocal
+from finagent.models import EvidenceRevision
 from finagent.schemas import InvestigationRequest
 
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "evaluation" / "development.json"
@@ -25,13 +30,26 @@ def load_manifest(path: Path, development: Path = DEFAULT_MANIFEST) -> dict:
         dev = json.loads(development.read_text())
         if len(cases) < 24 or not manifest.get("independent_review"):
             raise ValueError("A locked release benchmark needs 24 or more independently reviewed cases.")
-        dev_groups = {source for case in dev["cases"] for source in case.get("source_groups", [case["group"]])}
-        locked_groups = {source for case in cases for source in case.get("source_groups", [case["group"]])}
+        dev_groups = {source for case in dev["cases"] for source in [case["group"], *case.get("source_groups", [])]}
+        locked_groups = {source for case in cases for source in [case["group"], *case.get("source_groups", [])]}
         if dev_groups & locked_groups:
             raise ValueError("Development and locked evidence groups overlap.")
-        if any(not case.get("source_hashes") for case in cases):
-            raise ValueError("Locked cases must identify the immutable source document hashes.")
+        for case in cases:
+            hashes = case.get("source_hashes")
+            if (not isinstance(hashes, list) or not hashes
+                    or any(not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value) for value in hashes)):
+                raise ValueError("Locked cases must identify the immutable source document hashes.")
     return manifest
+
+
+def check_locked_sources(case: dict, plan: dict) -> None:
+    revision_ids = set(plan["pinned_revision_ids"])
+    with SessionLocal() as db:
+        rows = db.execute(select(EvidenceRevision.id, EvidenceRevision.content_hash).where(
+            EvidenceRevision.id.in_(revision_ids),
+        )).all()
+    if {row.id for row in rows} != revision_ids or {row.content_hash for row in rows} != set(case["source_hashes"]):
+        raise ValueError(f"Locked case {case['id']} does not match its annotated source snapshot.")
 
 
 def finding_key(finding: dict) -> str:
@@ -105,6 +123,8 @@ def evaluate(manifest: dict, hosted_models: bool = False) -> dict:
             request = InvestigationRequest.model_validate(case["goal"]).model_dump(mode="json")
             # The exact same pinned corpus and recipes are reused for all variants.
             plan = prepare_goal(request, manifest["source_mode"])
+            if manifest["split"] == "locked":
+                check_locked_sources(case, plan)
             for label, budget, judge in variants:
                 settings.jev_enabled = judge
                 started = perf_counter()

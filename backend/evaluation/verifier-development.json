@@ -1,0 +1,29 @@
+{
+  "name": "synthetic-verifier-development",
+  "batches": [
+    {
+      "question": "Why did consolidated operating margin improve in the September quarter?",
+      "items": [
+        {"id": "direct-driver", "passage": "The company attributed the improvement in consolidated operating margin for the quarter ended September to higher utilization and lower subcontracting expense.", "claim": "Higher utilization helped improve consolidated operating margin in the September quarter.", "support": true, "relevance": true},
+        {"id": "invented-cause", "passage": "The company attributed the improvement in consolidated operating margin for the quarter ended September to higher utilization and lower subcontracting expense.", "claim": "Higher prices were the principal reason consolidated operating margin improved in the September quarter.", "support": false, "relevance": true},
+        {"id": "irrelevant-true", "passage": "The board approved the appointment of a new independent director following the previous director’s retirement.", "claim": "The board approved the appointment of a new independent director.", "support": true, "relevance": false}
+      ]
+    },
+    {
+      "question": "What did the company report about rolling over short-term debt at the September quarter end?",
+      "items": [
+        {"id": "qualifier-preserved", "passage": "At September quarter end, the company expected to refinance part of its short-term borrowings, subject to lender approval.", "claim": "Management expected to refinance some short-term borrowings, conditional on lender approval.", "support": true, "relevance": true},
+        {"id": "plan-as-completed", "passage": "At September quarter end, the company expected to refinance part of its short-term borrowings, subject to lender approval.", "claim": "By September quarter end, management had refinanced all short-term borrowings.", "support": false, "relevance": true},
+        {"id": "wrong-period", "passage": "In the June quarter, the company extended its short-term facilities with two lenders.", "claim": "In the September quarter, the company extended its short-term facilities with two lenders.", "support": false, "relevance": true}
+      ]
+    },
+    {
+      "question": "What was disclosed about consolidated operating cash flow for the first half?",
+      "items": [
+        {"id": "exact-scope", "passage": "Consolidated operating cash flow for the first half was positive after collections from customers improved.", "claim": "Consolidated operating activities generated cash in the first half.", "support": true, "relevance": true},
+        {"id": "scope-switch", "passage": "The standalone parent recorded positive operating cash flow in the first half. Consolidated operating cash flow was not disclosed here.", "claim": "The consolidated group reported positive operating cash flow in the first half.", "support": false, "relevance": true},
+        {"id": "different-measure", "passage": "The consolidated group posted positive financing cash flow for the first half after raising new borrowings.", "claim": "The consolidated group generated positive financing cash flow in the first half.", "support": true, "relevance": false}
+      ]
+    }
+  ]
+}
