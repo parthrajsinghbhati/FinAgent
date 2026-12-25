@@ -1,0 +1,30 @@
+digraph Analysis {
+  graph [rankdir=LR, pad=0.22, bgcolor="#ffffff", nodesep=0.36, ranksep=0.64, splines=polyline];
+  node [shape=box, style="rounded,filled", color="#94a3b8", fillcolor="#f8fafc", fontcolor="#0f172a", fontname="Helvetica", fontsize=15, margin="0.18,0.13"];
+  edge [color="#64748b", arrowsize=0.75];
+  filing [label="Financial statements\nPeriod, scope and reporting basis", fillcolor="#eff6ff", color="#2563eb"];
+  session [label="Historical NSE sessions\nStock prices · Nifty 50 · actions", fillcolor="#eff6ff", color="#2563eb"];
+  shares [label="Filed share counts"];
+  assumptions [label="Editable scenario assumptions"];
+  ratios [label="Financial ratios"];
+  comps [label="Peer multiples"];
+  dcf [label="DCF and sensitivity grid"];
+  risk [label="Price risk and portfolio"];
+  output [label="Workspace\nFigures, formulas, citations and gaps", fillcolor="#ecfdf5", color="#059669"];
+  filing -> ratios;
+  filing -> comps;
+  filing -> dcf;
+  shares -> comps;
+  shares -> dcf;
+  session -> comps;
+  session -> dcf;
+  session -> risk;
+  assumptions -> dcf;
+  assumptions -> risk;
+  ratios -> output;
+  comps -> output;
+  dcf -> output;
+  risk -> output;
+  {rank=same; filing; shares; session; assumptions}
+  {rank=same; ratios; comps; dcf; risk}
+}

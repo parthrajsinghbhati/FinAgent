@@ -1,0 +1,23 @@
+digraph FinAgent {
+  graph [rankdir=LR, pad=0.22, bgcolor="#ffffff", nodesep=0.38, ranksep=0.65, splines=polyline];
+  node [shape=box, style="rounded,filled", color="#94a3b8", fillcolor="#f8fafc", fontcolor="#0f172a", fontname="Helvetica", fontsize=15, margin="0.18,0.13"];
+  edge [color="#64748b", arrowsize=0.75];
+  workspace [label="Next.js workspace\nSearch · analysis · citations", fillcolor="#ecfdf5", color="#059669"];
+  api [label="FastAPI\nPublic analysis · private reports", fillcolor="#eff6ff", color="#2563eb"];
+  auth [label="Clerk\nAccount identity"];
+  db [shape=cylinder, label="PostgreSQL\nFacts · source versions · cache\nRuns · checkpoints · reports", fillcolor="#eff6ff", color="#2563eb"];
+  intake [label="Official source adapters\nIssuer, period and unit checks"];
+  sources [label="NSE filings and market archives\nSEC EDGAR for Infosys"];
+  worker [label="Investigation worker\nLangGraph + bounded retries", fillcolor="#ecfdf5", color="#059669"];
+  models [label="Optional model providers\nGroq proposals · Jev verification"];
+  workspace -> api [dir=both];
+  workspace -> auth;
+  api -> db [dir=both];
+  api -> intake;
+  intake -> sources [dir=both];
+  worker -> db [dir=both];
+  worker -> intake [style=dashed];
+  worker -> models [dir=both];
+  {rank=same; api; auth}
+  {rank=same; db; intake}
+}

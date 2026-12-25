@@ -1,10 +1,35 @@
 # FinAgent Delta
 
-FinAgent Delta is a financial research workspace for Indian equities. It discovers official financial disclosures for the Nifty 500 universe and computes historical and peer comparisons. A bounded LangGraph investigation workflow retrieves and verifies original evidence for both views.
+FinAgent Delta is a financial research workspace for Indian equities. Select an NSE-listed company to inspect official filings, compare peers, model DCF assumptions, and simulate historical two-stock risk. Published figures include the inputs, reporting periods and source links needed to reproduce them.
+
+## What the project does
+
+| Workspace | What it shows |
+|---|---|
+| Historical and peer | Period-matched growth, absolute differences, peer spreads and cited statement values |
+| Financials | Income, balance sheet and cash-flow summaries with reproducible ratios |
+| Valuation and DCF | Dated NSE multiples, editable CAPM and WACC assumptions, and a five-year cash-flow sensitivity grid |
+| Risk | A Nifty 50 price benchmark, volatility, beta, drawdown, Sharpe ratio and editable two-stock weights |
+| Investigations | Private saved reports, original evidence, CSV export and a checkpointed LangGraph workflow |
+
+## Verified results
+
+| Check | Result |
+|---|---|
+| Search catalog | 500 Nifty 500 constituents loaded from the official index list |
+| Live coverage | 21 issuers sampled for financial statements and valuation, across several industries |
+| Adaptive retrieval | 28 of 28 expected findings in the development fixture, compared with 10 of 28 using one pass |
+| Release checks | 57 backend tests and six fixture staging views exercised |
+
+See the [evaluation results and release gates](docs/04-evaluation-and-release.md) for the evidence behind these counts and what still needs review.
+
+## Architecture
+
+[![System diagram showing the Next.js workspace, FastAPI, official sources, PostgreSQL and the LangGraph worker](docs/diagrams/system.png)](docs/diagrams/system.png)
+
+See the [full architecture](docs/02-architecture-and-diagrams.md) for the evidence workflow, financial analysis and data-model diagrams.
 
 ## Development setup
-
-The application contains a searchable Nifty 500 catalog, automatic official NSE and SEC disclosure discovery, validated financial extraction, immutable evidence storage, and a searchable web workspace. Financial filings are retrieved on demand across the catalog.
 
 Prerequisites: Docker Desktop (with Compose), or Node.js 22 and Python 3.13 with uv for local development.
 
@@ -88,9 +113,9 @@ The NSE integrated filing endpoint is the public website's data interface and ma
 |---|---|
 | Web | Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui configuration, Recharts, Clerk |
 | API / worker | Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic |
-| Database | PostgreSQL 17, pgvector extension, PostgreSQL full-text search planned for retrieval |
+| Database | PostgreSQL 17, pgvector extension, PostgreSQL full-text retrieval |
 | Agent | LangGraph, LangChain, Groq with GPT-OSS 20B as initial model, Python Decimal |
-| Intake | SEC EDGAR, HTTPX, BeautifulSoup |
+| Intake | Official NSE archives, SEC EDGAR, HTTPX, BeautifulSoup |
 | Development | Docker Compose, uv, npm, Pytest, GitHub Actions |
 
 Clerk accounts scope investigation runs, saved reports and exports. The agent uses PostgreSQL full-text retrieval, deterministic calculations, optional Groq generation and Jev verification. Bootstrap and fixture evaluations require no model calls.
@@ -103,6 +128,7 @@ Clerk accounts scope investigation runs, saved reports and exports. The agent us
 - [Evaluation and release](docs/04-evaluation-and-release.md)
 - [Implementation milestones](docs/05-implementation-plan.md)
 - [Offline diagrams](docs/06-diagram-preview.html)
+- [Benchmark review packet](docs/07-benchmark-review.md)
 
 ## Historical analysis
 
@@ -167,10 +193,17 @@ The investigation worker is required to process queued runs. It keeps a PostgreS
 Run a separate, fixture-backed local stack without hosted model charges:
 
 ```bash
-docker compose -p finagent-staging -f compose.yaml -f compose.staging.yaml up --build
+docker compose --env-file .env.example -p finagent-staging -f compose.yaml -f compose.staging.yaml up --build -d
 ```
 
-The staging web app is at http://localhost:3001, API at http://localhost:8001 and PostgreSQL at localhost:55432. Add those web origins to your Clerk application if needed. The staging database and ports are isolated from development. With native PostgreSQL, use a separate database and set `DATABASE_URL` and `DATA_MODE=fixture`, then migrate and seed with the commands above.
+The staging web app is at http://localhost:3001, API at http://localhost:8001 and PostgreSQL at localhost:55432. The example environment leaves hosted models and Clerk credentials blank. For Clerk-enabled testing use a separate staging environment file with Clerk credentials and authorize the staging web origin in that Clerk application. For native PostgreSQL use a separate database with `DATA_MODE=fixture`, then migrate and seed it.
+
+From the backend folder, run the HTTP smoke checks and execute the deterministic benchmark in the seeded staging container:
+
+```bash
+uv run python -m finagent.release_smoke
+docker compose --project-directory .. --env-file ../.env.example -p finagent-staging -f ../compose.yaml -f ../compose.staging.yaml exec -T api python -m finagent.evaluation
+```
 
 From the backend folder (against an isolated fixture database):
 
@@ -181,8 +214,18 @@ uv run python -m finagent.evaluation
 
 The development benchmark compares one-pass retrieval to the adaptive two-lookup workflow on eight revenue reference cases, with coverage, citation accuracy, material-change recall, gaps and latency by mode. The manifest groups linked source filings together. To evaluate a new independently annotated holdout, supply `--manifest path/to/locked.json`. Locked manifests require at least 24 cases, source hashes, independent review and disjoint source groups. `--hosted-models` explicitly enables Groq and Jev calls for the comparison.
 
-The locked human-reviewed release set, hosted-model support/cost evaluation and public staging deployment are pending. Development results do not certify release readiness.
+Run `uv run python -m finagent.verifier_evaluation --hosted-models` with both keys and `JEV_ENABLED=true` to compare Groq and Jev on the same synthetic development cases. It sends three requests to each provider. It reports labeled decision counts, latency and provider errors. The independent holdout, billed cost measurement and public staging deployment remain pending.
 
+
+### Live coverage review
+
+Use a dedicated live-mode database with the catalog synchronized and a local API on port 8002. The fixture staging services can stay running separately. From the backend folder:
+
+```bash
+uv run python -m finagent.live_review --period-start 2026-07-01 --period-end 2026-09-30 --price-date 2026-11-23 --dcf --risk-pair SBIN ICICIBANK
+```
+
+The command reviews twelve issuers by default. Pass NSE symbols to choose another sample. Use an eligible exchange trading date. Output includes statement and multiple coverage, detected gaps, source metadata checks, and calculation reconciliation. The command invokes no hosted language models.
 
 ## V2 financial research
 

@@ -1,0 +1,19 @@
+digraph Investigation {
+  graph [rankdir=TB, pad=0.22, bgcolor="#ffffff", nodesep=0.4, ranksep=0.38, splines=polyline];
+  node [shape=box, style="rounded,filled", color="#94a3b8", fillcolor="#f8fafc", fontcolor="#0f172a", fontname="Helvetica", fontsize=15, margin="0.18,0.12"];
+  edge [color="#64748b", fontcolor="#334155", fontname="Helvetica", fontsize=11, arrowsize=0.75];
+  queue [label="Queue private run and pin eligible evidence", fillcolor="#eff6ff", color="#2563eb"];
+  lookup [label="Retrieve exact facts and filing passages"];
+  verify [label="Verify identity, period, scope, hash and locator"];
+  decide [shape=diamond, label="Eligible targeted\nlookup remaining?", fillcolor="#fef3c7", color="#d97706"];
+  retry [label="Retry exact facts or widen note search\nUp to two targeted lookups"];
+  publish [label="Publish verified figures, attributed notes and gaps\nComplete, partial or failed", fillcolor="#ecfdf5", color="#059669"];
+  checkpoint [shape=cylinder, label="Durable checkpoints\nResume using the run ID"];
+  queue -> lookup -> verify -> decide;
+  decide -> retry [label="Yes"];
+  retry -> lookup;
+  decide -> publish [label="No"];
+  verify -> checkpoint [style=dashed, arrowhead=none];
+  {rank=same; verify; checkpoint}
+  {rank=same; decide; retry}
+}

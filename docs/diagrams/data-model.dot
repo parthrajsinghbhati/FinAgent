@@ -1,0 +1,22 @@
+digraph Data {
+  graph [rankdir=LR, pad=0.22, bgcolor="#ffffff", nodesep=0.28, ranksep=0.75, splines=polyline];
+  node [shape=box, style="rounded,filled", color="#94a3b8", fillcolor="#f8fafc", fontcolor="#0f172a", fontname="Helvetica", fontsize=15, margin="0.16,0.12"];
+  edge [color="#64748b", fontname="Helvetica", fontsize=10, arrowsize=0.75];
+  issuer [label="Issuer"];
+  filing [label="Filing"];
+  revision [label="Evidence revision\nSource bytes · SHA-256", fillcolor="#eff6ff", color="#2563eb"];
+  fact [label="Fact\nValue · dates · locator"];
+  passage [label="Passage\nText · search vector"];
+  market [label="Market session\nDaily archive and hash"];
+  prices [label="Market price\nSymbol · ISIN · close"];
+  benchmark [label="Benchmark session\nNifty 50 archive"];
+  runs [label="Analysis run\nOwner · JSON request/result", fillcolor="#ecfdf5", color="#059669"];
+  feedback [label="Report feedback"];
+  issuer -> filing -> revision;
+  revision -> fact;
+  revision -> passage;
+  market -> prices;
+  runs -> feedback;
+  runs -> revision [label="Pinned IDs in result", style=dashed, constraint=false];
+  {rank=same; issuer; market; runs; benchmark}
+}

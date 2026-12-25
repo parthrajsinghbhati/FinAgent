@@ -81,3 +81,42 @@ The live checks used the 23 November 2026 official NSE close and financials endi
 The live Infosys–Wipro example used the Nifty 50 price index and the 23 November 2026 close. A 45-calendar-day request yielded 29 aligned returns and a 90-day request yielded 60. Both included source links for every close. A 100% Infosys scenario matched the Infosys series. An 80% scenario changed the portfolio return. Risk tests cover benchmark identity and date, split/bonus treatment, gaps in listed closes, missing corporate-action identity, and undefined statistics at zero variance.
 
 The workspace uses an editable risk-free assumption, price returns excluding cash dividends, and a daily-rebalanced two-stock simulation. Validate more issuer pairs, corporate actions and trading windows before broader release. [Nifty 50 methodology and index information](https://www.niftyindices.com/indices/equity/broad-based-indices/NIFTY--50)
+
+
+## Local release staging
+
+The fixture-backed Compose stack built from the current project and applied all migrations. The automated HTTP check exercised health, readiness, request IDs, catalog search, reporting periods, published growth and spread values, source locators, anonymous report denial, and absent periods. It also rendered all six workspace views through the staging API. The historical and peer views showed fixture data. Valuation, DCF, and Risk displayed their fixture coverage gaps. Private ownership, export, and checkpoint recovery ran through the isolated backend integration suite.
+
+The staging development benchmark rerun recovered **28/28** expected adaptive findings versus **10/28** with fixed retrieval. The adaptive variant resolved **50/50** published fact citations versus **12/12** for fixed retrieval. This used eight scenarios from one linked filing group and no hosted model calls.
+
+## Paired verifier development results
+
+Both hosted providers received the same nine synthetic claims in three batches per provider. Four claims were topically relevant if true but unsupported by the cited text. Both providers rejected those claims. They differed on the separate relevance label, with Groq marking all four as relevant and Jev marking them as below its default relevance threshold.
+
+| Verifier | Support labels | Relevance labels | Correct joint accepts | False joint accepts | Median request |
+|---|---:|---:|---:|---:|---:|
+| Groq gpt-oss-20b | 9/9 | 9/9 | 3/3 | 0 | 0.895 s |
+| Jev 1.16.0 at 0.85 | 9/9 | 5/9 | 3/3 | 0 | 0.425 s |
+
+These timings are for three local requests to each hosted verifier. Actual billed cost was unavailable. This is a paired experiment with Groq as a verifier. FinAgent's regular Groq path without Jev uses attributed excerpts. The development result does not establish a release default for live narrative claims.
+
+## Locked evaluation handoff
+
+The [24-case review packet](07-benchmark-review.md) groups the candidate questions and provides links to the starting official filings. Independent labels and the frozen source snapshot are pending.
+
+Prepare at least 24 cases with `split` set to `locked` and record the independent reviewer outside the development benchmark. Use the existing development manifest as the field reference. Give each case a distinct ID, filing group and any linked source groups. Include the complete pinned SHA-256 set, canonical metric labels, exact expected values or gap reasons, and material-change labels where appropriate. The runner rejects overlapping development groups and stops if the selected revisions differ from the annotated hashes.
+
+Independent narrative review, wider issuer validation, public market-data clearance, user acceptance, and public deployment remain open.
+
+
+## Expanded live coverage review
+
+A fresh live-mode database synchronized all 500 Nifty constituents. Twelve additional issuers were evaluated for the quarter ended 30 September 2026 using the 23 November 2026 NSE closing session. All twelve yielded three cited statement sections, a reconciled market capitalization and at least one supported valuation multiple. This expands the documented statement and valuation sample to 21 issuers.
+
+- Larsen & Toubro, Bharti Airtel, Tata Power, Dr. Reddy's Laboratories, Asian Paints, Maruti Suzuki, Sun Pharma, DLF and Adani Ports each returned five multiples.
+- ICICI Bank and SBI returned two equity multiples each. HDFC Life returned P/B. The HDFC Life filings did not provide a compatible trailing owner-attributable earnings figure for P/E.
+- Eight issuers returned a five-year DCF scenario. Tata Power's trailing cash-flow proxy was nonpositive. The two banks and insurer require a sector-appropriate model.
+- The SBI–ICICI Bank portfolio had 29 common daily returns in the requested 45-day window. Each used close had an archive citation, and a 100% SBI allocation reproduced the SBI series.
+- Wipro's official 1-for-1 bonus on 3 December 2024 changed its mechanically unadjusted close-to-close move from −50.11% to −0.21% after adjustment. [2 December NSE archive](https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241202_F_0000.csv.zip) · [3 December NSE archive](https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241203_F_0000.csv.zip)
+
+The runner validates evidence metadata, publication cutoffs, and consistency of published values. Independent review of normalized figures against the original filings is still required for the locked benchmark.
