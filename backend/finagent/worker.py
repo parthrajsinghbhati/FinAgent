@@ -4,10 +4,10 @@ import argparse
 import hashlib
 import json
 import logging
-import time
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from threading import Event
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -66,6 +66,22 @@ def seed_fixture(session: Session) -> int:
     return count
 
 
+def run_investigation_worker(stop: Event, *, once: bool = False) -> int:
+    from finagent.investigations import process_pending
+
+    while not stop.is_set():
+        try:
+            process_pending()
+        except Exception as exc:
+            logging.warning("Investigation queue unavailable (%s)", type(exc).__name__)
+            if once:
+                return 1
+        if once:
+            break
+        stop.wait(2)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sync the catalog or retrieve official filings.")
     group = parser.add_mutually_exclusive_group()
@@ -77,19 +93,8 @@ def main():
     args = parser.parse_args()
 
     if args.investigations:
-        from finagent.investigations import process_pending
-
         logging.basicConfig(level=logging.INFO)
-        while True:
-            try:
-                process_pending()
-            except Exception as exc:
-                logging.warning("Investigation queue unavailable (%s)", type(exc).__name__)
-                if args.once:
-                    return 1
-            if args.once:
-                return 0
-            time.sleep(2)
+        return run_investigation_worker(Event(), once=args.once)
 
     if args.sync_catalog or (settings.data_mode == "live" and not args.issuer):
         try:
