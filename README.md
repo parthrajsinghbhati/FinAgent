@@ -2,6 +2,10 @@
 
 FinAgent Delta is a financial research workspace for Indian equities. Select an NSE-listed company to inspect official filings, compare peers, model DCF assumptions, and simulate historical two-stock risk. Published figures include the inputs, reporting periods and source links needed to reproduce them.
 
+[Open the hosted FinAgent workspace](https://fin-agent-kappa.vercel.app/)
+
+The hosted portfolio release uses curated financial fixtures and a Clerk development instance. Company search, historical and peer comparison, evidence investigations and saved reports are available. Live filing intake, market-price valuation and risk calculations can be exercised with the local live-mode workflow.
+
 ## What the project does
 
 | Workspace | What it shows |
@@ -28,6 +32,14 @@ See the [evaluation results and release gates](docs/04-evaluation-and-release.md
 [![System diagram showing the Next.js workspace, FastAPI, official sources, PostgreSQL and the LangGraph worker](docs/diagrams/system.png)](docs/diagrams/system.png)
 
 See the [full architecture](docs/02-architecture-and-diagrams.md) for the evidence workflow, financial analysis and data-model diagrams.
+
+## Hosted release
+
+Vercel serves the Next.js frontend. Render runs FastAPI and the queue worker in the same free web service. Neon stores evidence, private reports and LangGraph checkpoints. Vercel and Render build from `main`, and Render redeploys when backend files change.
+
+The Docker startup command is `python -m finagent.hosted`. It applies migrations, seeds fixtures or initializes an empty live catalog, then starts the API and worker. `python -m finagent.hosted_fixture` remains compatible with the existing deployment. Use `/ready` to check the data mode and the worker queue. The free service can sleep after inactivity, so the first request may be slower.
+
+The public deployment uses `DATA_MODE=fixture`. Use `DATA_MODE=live` against a separate database for authorized live-data testing. Set `SEC_USER_AGENT` to an application name and contact email for SEC requests. After the initial catalog sync, `python -m finagent.worker --sync-catalog` can refresh the snapshot. See the [release checks and public data-use gates](docs/04-evaluation-and-release.md).
 
 ## Development setup
 
@@ -214,7 +226,7 @@ uv run python -m finagent.evaluation
 
 The development benchmark compares one-pass retrieval to the adaptive two-lookup workflow on eight revenue reference cases, with coverage, citation accuracy, material-change recall, gaps and latency by mode. The manifest groups linked source filings together. To evaluate a new independently annotated holdout, supply `--manifest path/to/locked.json`. Locked manifests require at least 24 cases, source hashes, independent review and disjoint source groups. `--hosted-models` explicitly enables Groq and Jev calls for the comparison.
 
-Run `uv run python -m finagent.verifier_evaluation --hosted-models` with both keys and `JEV_ENABLED=true` to compare Groq and Jev on the same synthetic development cases. It sends three requests to each provider. It reports labeled decision counts, latency and provider errors. The independent holdout, billed cost measurement and public staging deployment remain pending.
+Run `uv run python -m finagent.verifier_evaluation --hosted-models` with both keys and `JEV_ENABLED=true` to compare Groq and Jev on the same synthetic development cases. It sends three requests to each provider. It reports labeled decision counts, latency and provider errors. The independent holdout and billed cost measurement remain pending. The public fixture deployment is linked above.
 
 
 ### Live coverage review

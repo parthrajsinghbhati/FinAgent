@@ -106,7 +106,7 @@ The [24-case review packet](07-benchmark-review.md) groups the candidate questio
 
 Prepare at least 24 cases with `split` set to `locked` and record the independent reviewer outside the development benchmark. Use the existing development manifest as the field reference. Give each case a distinct ID, filing group and any linked source groups. Include the complete pinned SHA-256 set, canonical metric labels, exact expected values or gap reasons, and material-change labels where appropriate. The runner rejects overlapping development groups and stops if the selected revisions differ from the annotated hashes.
 
-Independent narrative review, wider issuer validation, public market-data clearance, user acceptance, and public deployment remain open.
+Independent narrative review, wider issuer validation, and public market-data clearance remain open for a live-data production release.
 
 
 ## Expanded live coverage review
@@ -120,3 +120,11 @@ A fresh live-mode database synchronized all 500 Nifty constituents. Twelve addit
 - Wipro's official 1-for-1 bonus on 3 December 2024 changed its mechanically unadjusted close-to-close move from −50.11% to −0.21% after adjustment. [2 December NSE archive](https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241202_F_0000.csv.zip) · [3 December NSE archive](https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241203_F_0000.csv.zip)
 
 The runner validates evidence metadata, publication cutoffs, and consistency of published values. Independent review of normalized figures against the original filings is still required for the locked benchmark.
+
+## Hosted portfolio verification
+
+The [public fixture workspace](https://fin-agent-kappa.vercel.app/) runs on Vercel Hobby, Render Free and Neon Free. The hosted worker deployed from GitHub and processed a signed-in Infosys investigation. Groq returned HTTP 200. The report reopened from My reports with two verified facts and a partial outcome because no explanatory passage could be verified for the chosen period. This fixture run does not exercise Jev’s narrative judgment.
+
+The hosted startup was also exercised locally in live mode on a fresh database. It synchronized 500 NSE constituents and retrieved five Wipro reporting periods through the API, with an `ok` intake status. A separate one-request Jev check returned valid typed scores for three synthetic claims. Two joint support-and-relevance judgments matched the expected labels. This confirms the integration and leaves independent accuracy evaluation open.
+
+The portfolio deployment uses a Clerk development instance. A production Clerk instance requires a domain the operator owns. The fixture release keeps public market-data use outside the deployed workflow until the relevant usage terms are confirmed. [Clerk deployment requirements](https://clerk.com/docs/guides/development/deployment/vercel) · [NSE data-use policy](https://nsearchives.nseindia.com/web/sites/default/files/inline-files/NSE_Data_Sharing%26Usage_Policy.pdf)
