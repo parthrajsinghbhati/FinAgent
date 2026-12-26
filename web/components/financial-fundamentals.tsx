@@ -95,7 +95,7 @@ function StatementTables({ report }: { report: FundamentalsReport }) {
     <div className="mt-5 space-y-3">
       <h4 className="font-semibold">{report.symbol} source statements</h4>
       {(Object.keys(sections) as (keyof typeof sections)[]).map((key) => (
-        <details className="rounded-lg border border-border p-4" key={key}>
+        <details className="rounded-lg border border-border p-4" key={key} open={key === "income" && report.statements[key].length > 0}>
           <summary className="cursor-pointer font-medium">{sections[key]} <span className="ml-2 text-xs text-muted-foreground">{report.statements[key].length} reported lines</span></summary>
           {report.statements[key].length ? (
             <div className="mt-3 space-y-2">
@@ -124,6 +124,8 @@ export function FinancialFundamentals({ report, peer, error, peerError }: {
       <p className="mt-2 text-xs text-muted-foreground">Returns and turnover are for their displayed period. Cash flow uses the reported duration. Operating profit and cash after net capital expenditure are labeled calculation proxies.</p>
       {peer && (report.scope !== peer.scope || report.basis !== peer.basis) && <p className="mt-3 text-sm text-amber-800">The companies use different reporting scopes or statement formats. Review their indicators independently.</p>}
       {peerError && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Peer fundamentals unavailable for the selected dates.</p>}
+      <StatementTables report={report} />
+      {peer && <StatementTables report={peer} />}
       {categories.map((category) => (
         <div key={category} className="mt-5 overflow-hidden rounded-lg border border-border">
           <h4 className="border-b border-border bg-muted px-4 py-3 font-semibold">{category}</h4>
@@ -141,8 +143,6 @@ export function FinancialFundamentals({ report, peer, error, peerError }: {
           </div>
         </div>
       ))}
-      <StatementTables report={report} />
-      {peer && <StatementTables report={peer} />}
     </section>
   );
 }

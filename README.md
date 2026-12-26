@@ -108,7 +108,7 @@ npm run build
 
 ## Company search
 
-The catalog is synchronized from the [official Nifty 500 constituent CSV](https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv). Search accepts names, symbols and known historical aliases. Suggestions use a 250 ms debounce and cancel stale requests. Each company points to its NSE security identity and industry. Live intake runs when a company is opened, so the exchange is never queried for all constituents in response to a search.
+The catalog is synchronized from the [official Nifty 500 constituent CSV](https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv). Search accepts names, symbols and known historical aliases. Suggestions use a 250 ms debounce and cancel stale requests. Each company points to its NSE security identity and industry. Live intake runs when a company is opened, so the exchange is never queried for all constituents in response to a search. The company opens on Financials, which shows the indexed income statement, balance sheet and cash-flow statement. Peer and DCF calculations load independently, and the Ask FinAgent panel attaches statement citations to questions about the balance sheet or cash flow when eligible rows are available.
 
 From the backend directory, refresh the catalog or prefetch a company:
 

@@ -66,6 +66,10 @@ def run_smoke(api_url: str, web_url: str) -> None:
             page = BeautifulSoup(response.text, "html.parser")
             headings = {item.get_text(" ", strip=True) for item in page.select("h1, h2, h3")}
             require(any(heading.startswith(title) for heading in headings), f"Missing heading in {view}.")
+            require(bool(page.select_one('a[aria-label="FinAgent Delta home"][href="/"]')), "The logo does not link home.")
+            company_page = page.get_text(" ", strip=True)
+            require(company_page.find("Ask FinAgent") >= 0 and company_page.index("Ask FinAgent") < company_page.index(title),
+                    f"The question panel must precede the {view} results.")
             if gap:
                 require(gap in page.get_text(" ", strip=True), f"The fixture gap is missing from {view}.")
         print("PASS · six web views render through the staging API", flush=True)

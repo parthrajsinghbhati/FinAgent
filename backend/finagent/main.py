@@ -90,7 +90,7 @@ def list_issuers(
     matches = search_catalog(issuers, q, limit)
     return [
         IssuerOut.model_validate(issuer).model_copy(update={
-            "live_data_available": has_live_source(issuer),
+            "live_data_available": settings.data_mode == "live" and has_live_source(issuer),
         })
         for issuer in matches
     ]
@@ -101,7 +101,7 @@ def catalog_summary(db: Database):
     count, checked_at = db.execute(
         select(func.count(), func.max(Issuer.catalog_synced_at)).where(Issuer.catalog_active.is_(True))
     ).one()
-    return {"count": count, "checked_at": checked_at}
+    return {"count": count, "checked_at": checked_at, "data_mode": settings.data_mode}
 
 
 @app.get("/v1/issuers/{issuer_id}", response_model=IssuerOut)
@@ -109,7 +109,7 @@ def get_issuer(issuer_id: str, db: Database):
     issuer = db.get(Issuer, issuer_id)
     if issuer is None:
         raise HTTPException(status_code=404, detail="Issuer not found")
-    return IssuerOut.model_validate(issuer).model_copy(update={"live_data_available": has_live_source(issuer)})
+    return IssuerOut.model_validate(issuer).model_copy(update={"live_data_available": settings.data_mode == "live" and has_live_source(issuer)})
 
 
 @app.get("/v1/issuers/{issuer_id}/quarters", response_model=list[QuarterOut])
@@ -254,7 +254,8 @@ def issuer_fundamentals(issuer_id: str, period_end: date, db: Database, response
     periods = list_periods(issuer_id, db, response)
     selected = requested_period(periods, period_end, period_start)
     issuer = db.get(Issuer, issuer_id)
-    return fundamentals_report(db, issuer, selected.start, selected.end)
+    fixture_facts = period_facts(issuer_id, selected.end, db, period_start=selected.start) if settings.data_mode == "fixture" else ()
+    return fundamentals_report(db, issuer, selected.start, selected.end, fixture_facts=fixture_facts)
 
 
 @app.get("/v1/issuers/{issuer_id}/periods/{period_end}/valuation")

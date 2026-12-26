@@ -1,5 +1,6 @@
 """Build a pinned investigation goal from deterministic comparison results."""
 
+import re
 from datetime import datetime, timezone
 from sqlalchemy import select
 
@@ -9,6 +10,7 @@ from finagent.intake import refresh_issuer
 from finagent.models import EvidenceRevision, Fact, Filing, Issuer
 from finagent.peer import compare_reports
 from finagent.schemas import InvestigationRequest
+from finagent.statements import load_statement_groups
 
 
 class InvestigationError(Exception):
@@ -64,6 +66,42 @@ def plan_rows(report, issuer_id, symbol, targets, recipes):
                 recipes.append({"metric": row.metric, "label": f"{symbol} {name.lower()}", "kind": "change",
                                 "value": value, "scale": scale, "requires": list(keys.values()),
                                 "formula": formula, "material_change": row.material_change})
+
+
+STATEMENT_TOPICS = (
+    (re.compile(r"\b(balance sheet|assets|liabilit(?:y|ies)|equity|debt|borrowings|cash equivalents)\b", re.I), "balance", (
+        "total_assets", "total_liabilities", "total_equity", "cash_equivalents", "reported_total_borrowings",
+        "current_borrowings", "noncurrent_borrowings",
+    )),
+    (re.compile(r"\b(cash[ -]flows?|capex|capital expenditures?)\b", re.I), "cash_flow", (
+        "operating_cash_flow", "investing_cash_flow", "financing_cash_flow", "net_capital_cash_flow",
+        "purchase_ppe", "purchase_intangibles",
+    )),
+    (re.compile(r"\b(income statement|profit and loss|p&l)\b", re.I), "income", (
+        "revenue_from_operations", "total_income", "total_expenses", "profit_before_tax", "net_profit",
+    )),
+)
+
+
+def question_statement_evidence(db, issuers, period, question, cutoff, pinned_ids):
+    topics = [(section, metrics) for pattern, section, metrics in STATEMENT_TOPICS if pattern.search(question)]
+    if not topics:
+        return []
+    evidence = []
+    for issuer in issuers:
+        groups = load_statement_groups(db, issuer, period.start, period.end, as_of=cutoff, revision_ids=pinned_ids)
+        for section, metrics in topics:
+            matches = [(start, group) for (kind, start, end), group in groups.items()
+                       if kind == section and end == period.end and (section != "income" or start == period.start)]
+            if not matches:
+                continue
+            _, group = min(matches, key=lambda pair: pair[0] or period.end)
+            for metric in metrics:
+                if metric in group:
+                    source = group[metric]
+                    evidence.append({**source, "symbol": issuer.nse_symbol, "section": section,
+                                     "citation_id": f"statement-{len(evidence) + 1}"})
+    return evidence
 
 
 def prepare_goal(request: dict, source_mode: str) -> dict:
@@ -149,9 +187,11 @@ def prepare_goal(request: dict, source_mode: str) -> dict:
                 row.id for row in pinned if row.issuer_id == identifier and row.reporting_period_end == period.end
             ]
             narrative.extend(exact_revisions[:3])
+        pinned_ids = [row.id for row in pinned]
+        statement_evidence = question_statement_evidence(db, issuers, period, goal.question, cutoff, pinned_ids) if source_mode == "live" else []
         return {
             "cutoff": cutoff.isoformat(), "selected_period": period.output().model_dump(mode="json"),
             "issuer_ids": issuer_ids, "symbols": {issuer.id: issuer.nse_symbol for issuer in issuers},
-            "pinned_revision_ids": [row.id for row in pinned], "narrative_revision_ids": narrative,
+            "pinned_revision_ids": pinned_ids, "narrative_revision_ids": narrative, "statement_evidence": statement_evidence,
             "targets": targets, "recipes": recipes, "intake": intake, "comparison_gaps": comparison_gaps,
         }

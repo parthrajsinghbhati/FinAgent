@@ -30,6 +30,7 @@ class InvestigationState(TypedDict, total=False):
     recipes: list[dict]
     intake: list[dict]
     comparison_gaps: list[dict]
+    statement_evidence: list[dict]
     candidates: dict[str, int | None]
     verified: dict[str, dict]
     gaps: dict[str, str]
@@ -186,13 +187,14 @@ def finalize(state: InvestigationState):
             gaps.append({"reason": "no_verified_causal_explanation"})
     if state["note_mode"] == "jev_unavailable":
         gaps.append({"reason": "jev_unavailable"})
-    status = "complete" if not gaps else "partial" if findings else "failed"
+    statement_evidence = state.get("statement_evidence", [])
+    status = "complete" if not gaps else "partial" if findings or statement_evidence else "failed"
     trace = record(state, "finalize", f"Investigation {status}; published only findings with verified input facts and source-backed notes.",
                    finding_count=len(findings), gap_count=len(gaps), retries=state["retries"])
     report = {
         "run_id": state["run_id"], "status": status, "selected_period": state["selected_period"],
         "evidence_cutoff": state["cutoff"], "pinned_revision_ids": state["pinned_revision_ids"],
-        "findings": findings, "verified_facts": list({fact["id"]: fact for fact in verified.values()}.values()),
+        "findings": findings, "statement_evidence": statement_evidence, "verified_facts": list({fact["id"]: fact for fact in verified.values()}.values()),
         "notes": state["notes"], "gaps": gaps, "trace": trace, "retries": state["retries"],
         "retrieval": "postgresql_full_text", "note_mode": state["note_mode"],
         "groq_configured": groq_available(), "jev_configured": jev_available(),

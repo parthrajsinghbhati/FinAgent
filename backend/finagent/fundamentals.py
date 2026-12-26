@@ -153,8 +153,13 @@ def calculate_fundamentals(groups: dict, start: date, end: date) -> dict:
     }
 
 
-def fundamentals_report(db, issuer, start, end):
-    groups = load_statement_groups(db, issuer, start, end) if settings.data_mode == "live" else {}
+def fundamentals_report(db, issuer, start, end, *, fixture_facts=()):
+    if settings.data_mode == "live":
+        groups = load_statement_groups(db, issuer, start, end)
+    else:
+        income = {fact.metric: {**fact.model_dump(mode="json"), "row_label": fact.row_label or "Revenue from operations"}
+                  for fact in fixture_facts if fact.metric == "revenue_from_operations"}
+        groups = {("income", start, end): income} if income else {}
     return {
         "issuer_id": issuer.id, "name": issuer.name, "symbol": issuer.nse_symbol,
         "evidence_cutoff": datetime.now(timezone.utc).isoformat(),

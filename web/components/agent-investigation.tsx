@@ -38,6 +38,8 @@ type Note = {
 
 type Report = {
   findings: Finding[];
+  statement_evidence?: { citation_id: string; symbol: string; metric: string; value: string; scale: string;
+    period_start: string | null; period_end: string; official_url: string; locator: string }[];
   verified_facts: FinancialFact[];
   notes: Note[];
   gaps: { metric?: string; symbol?: string; slot?: string; reason: string }[];
@@ -63,7 +65,7 @@ export type Run = {
 type Goal = {
   primaryIssuerId: string;
   peerIssuerId?: string;
-  period: PeriodRange;
+  period?: PeriodRange;
   baseline: "yoy" | "qoq";
 };
 
@@ -130,6 +132,22 @@ export function AgentReportView({ report }: { report: Report }) {
           {report.groq_configured ? "Groq configured" : "Local deterministic controller"} · {report.jev_configured ? "Jev evidence gate configured" : "Verbatim evidence excerpts"}
         </p>
       </div>
+      {!!report.statement_evidence?.length && (
+        <div>
+          <h4 className="font-semibold">Statement figures related to your question</h4>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {report.statement_evidence.map((line) => (
+              <article key={line.citation_id} className="rounded-lg border border-border p-4">
+                <p className="text-sm font-medium capitalize">{line.symbol} · {metricLabel(line.metric).replaceAll("_", " ")}</p>
+                <p className="mt-1 text-lg font-semibold">{formatAmount(line.value, line.scale)}</p>
+                <p className="text-xs text-muted-foreground">{line.period_start ? `${line.period_start} – ` : "As at "}{line.period_end}</p>
+                <a href={line.official_url} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline" target="_blank" rel="noreferrer">Open filing <ArrowUpRight size={12} /></a>
+                <p className="mt-1 break-all text-xs text-muted-foreground">{line.locator}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
       {!!report.findings.length && (
         <div>
           <h4 className="font-semibold">Verified financial findings</h4>
@@ -189,7 +207,7 @@ export function AgentReportView({ report }: { report: Report }) {
 }
 
 export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, baseline }: Goal) {
-  const [question, setQuestion] = useState(DEFAULT_QUESTION);
+  const [question, setQuestion] = useState("");
   const [run, setRun] = useState<Run | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
@@ -234,7 +252,7 @@ export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, base
         body: JSON.stringify({
           mode: peerIssuerId ? "peer" : "historical", primary_issuer_id: primaryIssuerId,
           peer_issuer_id: peerIssuerId ?? null,
-          period_start: period.period_start, period_end: period.period_end,
+          period_start: period?.period_start, period_end: period?.period_end,
           baseline: peerIssuerId ? "yoy" : baseline, question: question.trim(),
         }),
       });
@@ -252,24 +270,25 @@ export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, base
     <section className="mt-8 border-t border-border pt-6" aria-labelledby="agent-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 id="agent-heading" className="text-xl font-semibold tracking-tight">Evidence investigation</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Retrieve relevant filing passages, verify cited figures and investigate gaps.</p>
+          <h3 id="agent-heading" className="text-xl font-semibold tracking-tight">Ask FinAgent</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{peerIssuerId ? "Ask about this comparison" : "Ask about this company"} and get a report with filing citations.{period ? ` Reporting period ends ${period.period_end}.` : " Uses the latest available filing."}</p>
         </div>
         <button type="button" onClick={start} disabled={!!running || question.trim().length < 3}
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
-          {running && <LoaderCircle size={16} className="animate-spin" />} {running ? "Investigating…" : run ? "Run again" : "Investigate evidence"}
+          {running && <LoaderCircle size={16} className="animate-spin" />} {running ? "Investigating…" : "Ask FinAgent"}
         </button>
       </div>
       <label className="mt-4 block text-sm font-medium" htmlFor="agent-question">Research question</label>
-      <textarea id="agent-question" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={500}
+      <textarea id="agent-question" placeholder={DEFAULT_QUESTION} value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={500}
         className="mt-2 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary" rows={2} disabled={!!running} />
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error} {run && running && <button className="font-medium underline" onClick={() => { setError(""); setPollVersion((version) => version + 1); }}>Retry status</button>}</p>}
       {run && (
         <div className="mt-4">
           <p role="status" className="text-sm font-medium capitalize text-primary">{run.status} · {traceLabel(run.progress)}</p>
           {run.error && <p className="mt-2 text-sm text-red-700">{run.error}</p>}
-          <DecisionTrace trace={run.trace} />
+          <p className="mt-2 text-sm font-medium">{run.request.question}</p>
           {run.report && <AgentReportView report={run.report} />}
+          <DecisionTrace trace={run.trace} />
           <Link href={`/reports/${run.id}`} className="mt-4 inline-block text-sm font-medium text-primary hover:underline">Open saved investigation</Link>
           {(run.status === "complete" || run.status === "partial") && <ReportActions runId={run.id} />}
         </div>

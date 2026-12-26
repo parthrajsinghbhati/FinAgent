@@ -325,7 +325,7 @@ def cited_line(line: StatementLine, revision: EvidenceRevision, filing: Filing) 
 
 def load_statement_groups(db, issuer: Issuer, start: date, end: date, *,
                           as_of: datetime | None = None, additional_ends: set[date] | None = None,
-                          provider: str | None = None) -> dict:
+                          provider: str | None = None, revision_ids: list[int] | None = None) -> dict:
     # Direct filings for the selected and opening dates, plus already indexed
     # comparative revisions. Each statement uses one complete source revision.
     opening = start - timedelta(days=1)
@@ -341,6 +341,8 @@ def load_statement_groups(db, issuer: Issuer, start: date, end: date, *,
     )
     if provider:
         statement = statement.where(Filing.provider == provider)
+    if revision_ids is not None:
+        statement = statement.where(EvidenceRevision.id.in_(revision_ids))
     records = db.execute(statement.order_by(
         (EvidenceRevision.reporting_period_end == end).desc(), Filing.accepted_at.desc(), EvidenceRevision.id.desc(),
     ).limit(60)).all()

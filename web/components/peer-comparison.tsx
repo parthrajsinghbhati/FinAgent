@@ -65,12 +65,13 @@ function PeerSources({ row, primaryName, peerName }: { row: PeerMetric; primaryN
   );
 }
 
-export function PeerComparison({ primary, selectedPeriod, query, report, error }: {
+export function PeerComparison({ primary, selectedPeriod, query, report, error, loading = false }: {
   primary: Issuer;
   selectedPeriod: PeriodRange;
   query: string;
   report?: PeerReport;
   error: boolean;
+  loading?: boolean;
 }) {
   const root = `/?q=${encodeURIComponent(query)}&issuer=${encodeURIComponent(primary.id)}`;
   const baseUrl = `${root}&quarter=${selectedPeriod.period_end}&start=${selectedPeriod.period_start}&view=peer`;
@@ -88,7 +89,8 @@ export function PeerComparison({ primary, selectedPeriod, query, report, error }
         peerContext={{ baseUrl, primaryIssuerId: primary.id, industry: primary.industry }}
       />
       {error && <p role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Could not load this peer comparison. Choose a different company or retry.</p>}
-      {!report && !error && <p className="mt-4 text-sm text-muted-foreground">Select a second company to compare its results with {primary.name}.</p>}
+      {loading && <p role="status" className="mt-4 text-sm text-muted-foreground">Loading verified filings for the selected peer.</p>}
+      {!report && !error && !loading && <p className="mt-4 text-sm text-muted-foreground">Select a second company to compare its results with {primary.name}.</p>}
       {report && (
         <>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-4">

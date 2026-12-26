@@ -77,15 +77,23 @@ def has_live_source(issuer: Issuer) -> bool:
     )
 
 
+def intake_is_fresh(state: IssuerIntakeState | None) -> bool:
+    if state is None:
+        return False
+    ttl = timedelta(hours=12) if state.status == "ok" else timedelta(minutes=5)
+    return datetime.now(timezone.utc) - state.checked_at < ttl
+
+
 def refresh_issuer(db: Session, issuer: Issuer, *, force: bool = False) -> IssuerIntakeState | None:
     if not has_live_source(issuer):
         return None
-    # Serializes refreshes for this issuer even across separate API processes.
-    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:issuer_id))"), {"issuer_id": issuer.id})
     state = db.get(IssuerIntakeState, issuer.id)
-    now = datetime.now(timezone.utc)
-    ttl = timedelta(hours=12) if state and state.status == "ok" else timedelta(minutes=5)
-    if state and not force and now - state.checked_at < ttl:
+    if not force and intake_is_fresh(state):
+        return state
+    # Serialize refreshes across API processes and recheck after the lock.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:issuer_id))"), {"issuer_id": issuer.id})
+    state = db.get(IssuerIntakeState, issuer.id, populate_existing=True)
+    if not force and intake_is_fresh(state):
         return state
 
     try:

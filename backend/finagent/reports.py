@@ -67,6 +67,9 @@ def report_citation(report_id: str, citation_id: str, db: Database, owner: Owner
     for fact in report["verified_facts"]:
         if citation_id == f"fact-{fact['id']}":
             return {"kind": "fact", **fact}
+    for line in report.get("statement_evidence", []):
+        if citation_id == line["citation_id"]:
+            return {"kind": "statement", **line}
     for note in report["notes"]:
         passage = note["passage"]
         if citation_id == f"passage-{passage['passage_id']}":
@@ -110,6 +113,13 @@ def export_report(report: dict, request: dict) -> str:
                   period_end=fact["period_end"], basis=fact["basis"], scope=fact["scope"],
                   revision_id=fact["revision_id"], locator=fact["locator"], official_url=fact["official_url"],
                   content_hash=fact["content_hash"])
+    for line in report.get("statement_evidence", []):
+        write(row_type="statement", metric=line["metric"], label=f"{line['symbol']} {line['row_label']}",
+              value=line["value"], scale=line["scale"], citation_id=line["citation_id"],
+              source_value=line["value"], source_scale=line["scale"], period_start=line["period_start"],
+              period_end=line["period_end"], basis=line["basis"], scope=line["scope"],
+              revision_id=line["revision_id"], locator=line["locator"], official_url=line["official_url"],
+              content_hash=line["content_hash"])
     for note in report["notes"]:
         passage = note["passage"]
         write(row_type="evidence", label=note["claim"], quote=note["quote"],
