@@ -215,12 +215,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       <main className="mx-auto max-w-5xl px-6 py-14">
         <h1 className="text-3xl font-semibold tracking-tight">Companies</h1>
         <p className="mt-2 text-muted-foreground">{catalog?.checked_at ? `Search ${catalog.count} NSE companies by name or symbol.` : "Search Indian equities by company name or NSE symbol."}</p>
-        {catalog?.data_mode === "fixture" && <p className="mt-1 text-sm text-muted-foreground">This hosted workspace uses sample filings for Infosys and Wipro.</p>}
+        {catalog?.data_mode === "fixture" && <p className="mt-1 text-sm text-muted-foreground">For real company figures, <Link href="/annual" className="font-medium text-primary hover:underline">browse open annual statements</Link>. The investigation workspace uses sample filings.</p>}
         <CompanySearch key={query} initialQuery={query} initialResults={companies} />
         {error && <p role="alert" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">The data service is unavailable. Please try again.</p>}
         {selected && (
           <section className="mt-8 rounded-xl border border-border bg-card p-6">
             <h2 className="text-xl font-semibold">{selected.name}</h2>
+            {catalog?.data_mode === "fixture" && <Link href={`/annual?symbol=${encodeURIComponent(selected.nse_symbol)}`} className="mt-2 inline-block text-sm font-medium text-primary hover:underline">Open annual statements for {selected.nse_symbol}</Link>}
             <div className="mt-2 text-sm text-muted-foreground">
               {(intakeStatus === "ok" || intakeStatus === "partial") && "Official filing results"}
               {intakeStatus === "fixture" && "Development fixture"}

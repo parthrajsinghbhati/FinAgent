@@ -6,6 +6,8 @@ FinAgent Delta is a financial research workspace for Indian equities. Select an 
 
 The hosted portfolio release uses curated financial fixtures and a Clerk development instance. Company search, historical and peer comparison, evidence investigations and saved reports are available. Live filing intake, market-price valuation and risk calculations can be exercised with the local live-mode workflow.
 
+The public [Open annual statements](https://fin-agent-kappa.vercel.app/annual) view displays real, reusable data from the [PhdSatyam annual-report dataset](https://github.com/PhdSatyam/Phddata), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). FinAgent retains selected line items and up to five usable years per scope, excluding the publisher’s flagged years. The separate fixture and private live workflows continue to use their existing source paths. The open dataset contains no stock or benchmark prices. In a comparison with the project’s 500-company Nifty snapshot, it matched 458 issuers. Of those, 457 had a year with figures in all three statement sections.
+
 ## What the project does
 
 | Workspace | What it shows |
