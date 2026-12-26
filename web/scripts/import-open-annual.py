@@ -77,7 +77,7 @@ def main():
         source = json.loads(file.read_text())
         scopes = usable_rows(source, file.stem)
         if scopes:
-            companies[file.stem] = {"name": source["name"], "scopes": scopes}
+            companies[file.stem] = {"name": source["name"], "kind": source["kind"], "scopes": scopes}
     if len(companies) < 500:
         raise SystemExit("The dataset checkout is incomplete.")
     snapshot = {"source": SOURCE, "revision": REVISION, "license": LICENSE, "fields": FIELDS, "companies": companies}

@@ -8,6 +8,8 @@ The hosted portfolio release uses curated financial fixtures and a Clerk develop
 
 The public [Open annual statements](https://fin-agent-kappa.vercel.app/annual) view displays real, reusable data from the [PhdSatyam annual-report dataset](https://github.com/PhdSatyam/Phddata), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). FinAgent retains selected line items and up to five usable years per scope, excluding the publisher’s flagged years. The separate fixture and private live workflows continue to use their existing source paths. The open dataset contains no stock or benchmark prices. In a comparison with the project’s 500-company Nifty snapshot, it matched 458 issuers. Of those, 457 had a year with figures in all three statement sections.
 
+The public [DCF and Risk calculators](https://fin-agent-kappa.vercel.app/calculators) accept any NSE ticker. DCF can prefill available annual figures and requires editable growth and discount assumptions. Risk reads daily closing-price CSVs on the user's device and gives download steps for NSE stock and benchmark data. It uses a benchmark only when supplied, and requires at least 20 matching daily returns to calculate beta. Run the calculator regression checks using `node --experimental-strip-types --test web/scripts/test-research-calculators.mjs`.
+
 ## What the project does
 
 | Workspace | What it shows |

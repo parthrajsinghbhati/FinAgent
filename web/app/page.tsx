@@ -216,6 +216,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
         <h1 className="text-3xl font-semibold tracking-tight">Companies</h1>
         <p className="mt-2 text-muted-foreground">{catalog?.checked_at ? `Search ${catalog.count} NSE companies by name or symbol.` : "Search Indian equities by company name or NSE symbol."}</p>
         {catalog?.data_mode === "fixture" && <p className="mt-1 text-sm text-muted-foreground">For real company figures, <Link href="/annual" className="font-medium text-primary hover:underline">browse open annual statements</Link>. The investigation workspace uses sample filings.</p>}
+        <Link href="/calculators" className="mt-2 inline-block text-sm font-medium text-primary hover:underline">Open DCF and Risk calculators</Link>
         <CompanySearch key={query} initialQuery={query} initialResults={companies} />
         {error && <p role="alert" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">The data service is unavailable. Please try again.</p>}
         {selected && (
@@ -261,6 +262,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
               <Link prefetch={false} href={`${riskUrl}${peerId ? `&peer=${encodeURIComponent(peerId)}` : ""}`} aria-current={riskView ? "page" : undefined}
                 className={`border-b-2 px-4 py-3 text-sm font-semibold ${riskView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Risk</Link>
             </nav>
+            {catalog?.data_mode === "fixture" && (riskView || dcfView) && <Link
+              href={`/calculators?symbol=${encodeURIComponent(selected.nse_symbol)}&view=${riskView ? "risk" : "dcf"}`}
+              className="mt-4 inline-block text-sm font-medium text-primary hover:underline">
+              {riskView ? "Calculate risk from your CSV" : "Run a DCF with annual figures and your assumptions"}
+            </Link>}
             {riskView && (
               <Suspense key={`${riskUrl}&peer=${peerId ?? ""}`} fallback={<p role="status" className="mt-6 text-sm text-muted-foreground">Loading historical stock and index archives. The first request for a window may take longer.</p>}>
                 <RiskWorkspace parameters={parameters} issuer={selected} query={query} peerId={peerId}

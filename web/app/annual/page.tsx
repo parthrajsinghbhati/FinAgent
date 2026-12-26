@@ -67,6 +67,10 @@ export default async function OpenAnnual({ searchParams }: { searchParams: Param
         <section className="mt-7 space-y-5" aria-labelledby="annual-company">
           <div>
             <h2 id="annual-company" className="text-xl font-semibold">{company.name} · {symbol}</h2>
+            <div className="mt-2 flex gap-4 text-sm font-medium text-primary">
+              <Link href={`/calculators?symbol=${encodeURIComponent(symbol)}&view=dcf`} className="hover:underline">Run a DCF scenario</Link>
+              <Link href={`/calculators?symbol=${encodeURIComponent(symbol)}&view=risk`} className="hover:underline">Calculate risk from a CSV</Link>
+            </div>
             <p className="mt-1 text-sm text-muted-foreground">{scope === "consolidated" ? "Consolidated" : "Standalone"} statements. Each column is a separate reporting year.</p>
             {scopes.length > 1 && <nav aria-label="Reporting scope" className="mt-3 flex gap-2">
               {scopes.map((item) => <Link key={item} aria-current={item === scope ? "page" : undefined}
