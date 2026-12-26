@@ -39,7 +39,7 @@ export function SavedInvestigation({ initial }: { initial: Run }) {
       <p role="status" className="mt-3 text-sm font-medium capitalize text-primary">{run.status} · {run.progress}</p>
       {run.attempts > 1 && <p className="mt-1 text-xs text-muted-foreground">Recovered after {run.attempts - 1} interrupted attempts.</p>}
       {(error || run.error) && <p role="alert" className="mt-2 text-sm text-red-700">{error || run.error}</p>}
-      {run.report && <AgentReportView report={run.report} baseline={run.request.baseline} />}
+      {run.report && <AgentReportView report={run.report} baseline={run.request.baseline} question={run.request.question} />}
       <DecisionTrace trace={run.trace} />
       {(run.status === "complete" || run.status === "partial") && <ReportActions runId={run.id} />}
     </section>

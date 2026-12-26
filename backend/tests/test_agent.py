@@ -103,3 +103,23 @@ def test_edgar_disclaimer_is_excluded_but_note_is_indexed():
     result = extract_passages(raw, "edgar", date(2026, 7, 1), date(2026, 9, 30))
     assert len(result) == 1
     assert "employee benefit expenses" in result[0].text
+
+
+def test_question_asking_for_a_reason_requires_causal_evidence():
+    state = {
+        "run_id": "", "request": {"question": "What was the reason for higher profit?"},
+        "cutoff": "2026-12-01T00:00:00+00:00", "selected_period": {}, "pinned_revision_ids": [1],
+        "targets": [], "recipes": [{"requires": ["profit"]}], "verified": {"profit": {"id": 1}},
+        "gaps": {}, "trace": [], "retries": 0, "note_mode": "jev",
+    }
+    related = "The filing reports higher profit attributable to owners."
+    causal = "Profit rose because the company reduced its borrowing expenses."
+    state["notes"] = [{"verification": "jev_supported", "quote": related, "claim": related}]
+    partial = agent_graph.finalize(state)["report"]
+    assert partial["status"] == "partial"
+    assert {"reason": "no_verified_causal_explanation"} in partial["gaps"]
+
+    state["notes"] = [{"verification": "jev_supported", "quote": causal, "claim": causal}]
+    complete = agent_graph.finalize(state)["report"]
+    assert complete["status"] == "complete"
+    assert complete["gaps"] == []

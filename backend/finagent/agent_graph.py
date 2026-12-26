@@ -162,6 +162,10 @@ def retry(state: InvestigationState):
             "candidates": candidates, "passages": passages, "notes_dirty": action == "notes", "trace": trace}
 
 
+EXPLANATION_QUESTION = re.compile(r"\b(why|explain\w*|driv(?:er|ers|e|es|ing)|drove|caus\w*|reasons?)\b", re.I)
+CAUSAL_LANGUAGE = re.compile(r"\b(due to|because|driven by|was attributable to|were attributable to|resulted from|as a result of|contributed to)\b", re.I)
+
+
 def finalize(state: InvestigationState):
     verified = state["verified"]
     findings = []
@@ -178,12 +182,9 @@ def finalize(state: InvestigationState):
     gaps.extend(state.get("comparison_gaps", []))
     if not state["notes"]:
         gaps.append({"reason": "no_verified_explanatory_passage"})
-    elif re.search(r"\b(why|explain|explains|explained|drivers|causes|caused|reasons)\b", state["request"]["question"], re.IGNORECASE):
-        if not any(
-            note["verification"] == "jev_supported"
-            and re.search(r"\b(due to|because|driven by|attributable to|resulted from|as a result of)\b", note["quote"], re.IGNORECASE)
-            for note in state["notes"]
-        ):
+    elif EXPLANATION_QUESTION.search(state["request"]["question"]):
+        if not any(note["verification"] == "jev_supported" and CAUSAL_LANGUAGE.search(note["quote"])
+                   and CAUSAL_LANGUAGE.search(note["claim"]) for note in state["notes"]):
             gaps.append({"reason": "no_verified_causal_explanation"})
     if state["note_mode"] == "jev_unavailable":
         gaps.append({"reason": "jev_unavailable"})

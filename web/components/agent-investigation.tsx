@@ -121,14 +121,20 @@ export function DecisionTrace({ trace }: { trace: Trace[] }) {
 
 const headlineMetrics = new Set(["revenue_from_operations", "profit_attributable_to_owners", "net_profit", "operating_margin"]);
 
-function InvestigationSummary({ report, baseline }: { report: Report; baseline?: string }) {
+const explanationQuestion = /\b(why|explain\w*|driv(?:er|ers|e|es|ing)|drove|caus\w*|reasons?)\b/i;
+const causalLanguage = /\b(due to|because|driven by|was attributable to|were attributable to|resulted from|as a result of|contributed to)\b/i;
+
+function InvestigationSummary({ report, baseline, question }: { report: Report; baseline?: string; question?: string }) {
   const changes = report.findings.filter((finding) => headlineMetrics.has(finding.metric) &&
     ["percent", "percentage_points"].includes(finding.scale) && finding.kind !== "level");
   const headline = (changes.length ? changes : report.findings.filter((finding) => finding.kind === "level")).slice(0, 3);
   const statementCount = report.statement_evidence?.length ?? 0;
   const reasons = new Set(report.gaps.map((gap) => gap.reason));
-  const missingExplanation = reasons.has("no_verified_causal_explanation") || reasons.has("no_verified_explanatory_passage");
-  const filingNote = report.notes[0];
+  const asksWhy = explanationQuestion.test(question ?? "");
+  const causalNote = asksWhy ? report.notes.find((note) => note.verification === "jev_supported" &&
+    causalLanguage.test(note.quote) && causalLanguage.test(note.claim)) : undefined;
+  const missingExplanation = (asksWhy && !causalNote) || reasons.has("no_verified_causal_explanation") || reasons.has("no_verified_explanatory_passage");
+  const filingNote = causalNote ?? report.notes[0];
   return (
     <section className="rounded-xl border border-border bg-muted/30 p-4 sm:p-5" aria-labelledby="report-summary-heading">
       <h4 id="report-summary-heading" className="text-lg font-semibold">At a glance</h4>
@@ -147,25 +153,25 @@ function InvestigationSummary({ report, baseline }: { report: Report; baseline?:
         ))}
       </dl>}
       {filingNote && <div className="mt-4 border-t border-border pt-3 text-sm">
-        <p className="font-semibold">What the filing says</p>
+        <p className="font-semibold">{causalNote ? "What contributed to the change" : asksWhy ? "Related disclosure" : "What the filing says"}</p>
         <p className="mt-1 leading-relaxed">{filingNote.claim}</p>
         <a href={filingNote.passage.official_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-medium text-primary hover:underline">Read the cited filing <ArrowUpRight size={13} /></a>
       </div>}
-      {reasons.size > 0 && <div className="mt-4 border-t border-border pt-3 text-sm">
+      {(reasons.size > 0 || missingExplanation) && <div className="mt-4 border-t border-border pt-3 text-sm">
         <p className="font-semibold">What remains unclear</p>
         <p className="mt-1 text-muted-foreground">{missingExplanation ?
-          "The filings did not establish why the figures changed. See the evidence below for the missing periods, metrics, or passages." :
+          "FinAgent could not verify why the figures changed. The cited figures show the change, and the original filings may provide more context." :
           "Some figures or comparisons could not be verified. Review the gaps below before drawing a conclusion."}</p>
       </div>}
     </section>
   );
 }
 
-export function AgentReportView({ report, baseline }: { report: Report; baseline?: string }) {
+export function AgentReportView({ report, baseline, question }: { report: Report; baseline?: string; question?: string }) {
   const facts = new Map(report.verified_facts.map((fact) => [fact.id, fact]));
   return (
     <div className="mt-5 space-y-6">
-      <InvestigationSummary report={report} baseline={baseline} />
+      <InvestigationSummary report={report} baseline={baseline} question={question} />
       <details className="rounded-lg border border-border bg-background p-3">
         <summary className="cursor-pointer text-sm font-medium">Report sources and verification settings</summary>
         <p className="mt-2 text-xs text-muted-foreground">Evidence cutoff {new Date(report.evidence_cutoff).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
@@ -331,7 +337,7 @@ export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, base
           <p role="status" className="text-sm font-medium capitalize text-primary">{run.status} · {traceLabel(run.progress)}</p>
           {run.error && <p className="mt-2 text-sm text-red-700">{run.error}</p>}
           <p className="mt-2 text-sm font-medium">{run.request.question}</p>
-          {run.report && <AgentReportView report={run.report} baseline={run.request.baseline} />}
+          {run.report && <AgentReportView report={run.report} baseline={run.request.baseline} question={run.request.question} />}
           <DecisionTrace trace={run.trace} />
           <Link href={`/reports/${run.id}`} className="mt-4 inline-block text-sm font-medium text-primary hover:underline">Open saved investigation</Link>
           {(run.status === "complete" || run.status === "partial") && <ReportActions runId={run.id} />}
