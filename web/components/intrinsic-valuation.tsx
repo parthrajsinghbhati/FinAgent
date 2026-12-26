@@ -46,6 +46,36 @@ export type DcfReport = {
 const rupees = (value: string | null) => formatAmount(value, "per_share");
 const crore = (value: string) => formatAmount(value, "crore");
 
+function DcfSummary({ scenario, closing, closingDate }: { scenario: Scenario; closing?: string | null; closingDate?: string | null }) {
+  const low = Number(scenario.range_low);
+  const high = Number(scenario.range_high);
+  const estimated = Number(scenario.per_share);
+  const close = closing && Number.isFinite(Number(closing)) ? Number(closing) : undefined;
+  const maximum = Math.max(high, close ?? 0, 1) * 1.05;
+  const position = (value: number) => `${(value / maximum) * 100}%`;
+  const relation = close === undefined ? null : close < low ? "below" : close > high ? "above" : "inside";
+  return (
+    <section className="rounded-xl border border-border bg-muted/30 p-4 sm:p-5" aria-labelledby="dcf-summary-heading">
+      <h4 id="dcf-summary-heading" className="text-lg font-semibold">How the price compares with the model</h4>
+      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+        <div className="rounded-lg border border-border bg-card p-3"><dt className="text-muted-foreground">Base estimate</dt><dd className="mt-1 font-semibold tabular-nums">{rupees(scenario.per_share)}</dd></div>
+        <div className="rounded-lg border border-border bg-card p-3"><dt className="text-muted-foreground">Range across scenarios</dt><dd className="mt-1 font-semibold tabular-nums">{rupees(scenario.range_low)} to {rupees(scenario.range_high)}</dd></div>
+        <div className="rounded-lg border border-border bg-card p-3"><dt className="text-muted-foreground">Market close {closingDate}</dt><dd className="mt-1 font-semibold tabular-nums">{rupees(closing ?? null)}</dd></div>
+      </dl>
+      <div aria-hidden="true" className="relative mt-5 h-2 rounded-full bg-muted">
+        <div className="absolute h-2 rounded-full bg-primary/30" style={{ left: position(low), width: position(high - low) }} />
+        <div className="absolute -top-1 h-4 w-0.5 bg-primary" style={{ left: position(estimated) }} />
+        {close !== undefined && <div className="absolute -top-1 h-4 w-0.5 bg-foreground" style={{ left: position(close) }} />}
+      </div>
+      <p aria-hidden="true" className="mt-2 text-xs text-muted-foreground">Blue band · model range <span className="mx-2">|</span> Blue line · base estimate{close !== undefined && <><span className="mx-2">|</span> Dark line · market close</>}</p>
+      <p className="mt-3 text-sm font-medium">{relation ? `The historical close was ${relation} the modeled range.` : "The closing price is unavailable for comparison."}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{relation === "below" ? "The scenario suggests a valuation cushion if the cash-flow assumptions hold." :
+        relation === "above" ? "The historical price would need stronger assumptions to fit this model." :
+        relation === "inside" ? "Small changes in assumptions can change how the price looks." : "Check the range against a verified closing price when one is available."} Slower cash-flow growth or a higher required return lowers the estimate.</p>
+    </section>
+  );
+}
+
 export function IntrinsicValuation({ report, error, overrides, priceDate, query, issuer, periodStart, periodEnd, peerId, peerUrl, riskUrl }: {
   report?: DcfReport;
   error?: string;
@@ -73,6 +103,7 @@ export function IntrinsicValuation({ report, error, overrides, priceDate, query,
           Financials through {periodEnd}{report?.price_date && ` · historical NSE close ${report.price_date}`}
         </p>
       </header>
+      {scenario && <DcfSummary scenario={scenario} closing={report?.inputs.find((row) => row.label === "Closing price")?.value} closingDate={report?.price_date} />}
       <form method="get" className="rounded-lg border border-border p-4">
         <input type="hidden" name="q" value={query} />
         <input type="hidden" name="issuer" value={issuer} />
@@ -115,12 +146,6 @@ export function IntrinsicValuation({ report, error, overrides, priceDate, query,
       )}
       {scenario && (
         <>
-          <section className="rounded-lg border border-border bg-muted p-4">
-            <h4 className="font-semibold">Estimated value per share</h4>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{rupees(scenario.per_share)}</p>
-            <p className="text-sm text-muted-foreground">Sensitivity range {rupees(scenario.range_low)} to {rupees(scenario.range_high)}</p>
-            <p className="mt-2 text-xs text-muted-foreground">The range reflects the assumptions shown here. It is an illustrative research scenario.</p>
-          </section>
           <section aria-labelledby="forecast-heading">
             <h4 id="forecast-heading" className="font-semibold">Five-year cash flow forecast</h4>
             <div className="mt-2 overflow-x-auto rounded-lg border border-border">
@@ -142,7 +167,7 @@ export function IntrinsicValuation({ report, error, overrides, priceDate, query,
                 <thead className="bg-muted"><tr><th scope="col" className="p-3">WACC</th>{scenario.growth_columns.map(g => <th scope="col" key={g} className="p-3">{g}% terminal growth</th>)}</tr></thead>
                 <tbody>{scenario.sensitivity.map((row, index) => <tr key={row.wacc} className="border-t border-border">
                   <th scope="row" className="p-3 font-medium">{row.wacc}%</th>
-                  {row.values.map((value, column) => <td key={scenario.growth_columns[column]} className={`p-3 tabular-nums ${index === 1 && column === 1 ? "bg-muted font-semibold" : ""}`}>{rupees(value)}</td>)}
+                  {row.values.map((value, column) => <td key={scenario.growth_columns[column]} className={`p-3 tabular-nums ${index === 1 && column === 1 ? "bg-primary/15 font-semibold" : value === null ? "" : Number(value) > Number(scenario.per_share) ? "bg-primary/5" : "bg-muted/60"}`}>{rupees(value)}</td>)}
                 </tr>)}</tbody>
               </table>
             </div>
@@ -154,7 +179,7 @@ export function IntrinsicValuation({ report, error, overrides, priceDate, query,
         <section className="rounded-lg border border-border p-4" aria-labelledby="assessment-heading">
           <h4 id="assessment-heading" className="font-semibold">Research assessment</h4>
           <dl className="mt-3 space-y-3 text-sm">
-            {report.assessment.map(item => <div key={item.label}><dt className="font-semibold">{item.label}</dt><dd className="mt-1 text-muted-foreground">{item.text}</dd></div>)}
+            {report.assessment.filter((item) => item.label !== "Valuation context").map(item => <div key={item.label}><dt className="font-semibold">{item.label}</dt><dd className="mt-1 text-muted-foreground">{item.text}</dd></div>)}
           </dl>
           <div className="mt-3 flex flex-wrap gap-3 text-sm font-medium text-primary">
             {!peerId && <Link href={peerUrl} prefetch={false} className="hover:underline">Select a peer</Link>}

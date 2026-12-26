@@ -69,6 +69,8 @@ export function RiskPortfolio({ report, error, issuer, query, peerId, baseUrl, i
   periodStart?: string;
 }) {
   const series = report?.series ?? [];
+  const primary = series.find(row => row.key === "primary");
+  const benchmark = series.find(row => row.key === "benchmark");
   const withPeer = series.some(row => row.key === "peer");
   const weight = report?.primary_weight ?? inputs.risk_weight ?? "50";
   return (
@@ -77,6 +79,20 @@ export function RiskPortfolio({ report, error, issuer, query, peerId, baseUrl, i
         <h3 id="risk-heading" className="text-xl font-semibold">Market risk and portfolio</h3>
         <p className="mt-1 text-sm text-muted-foreground">NSE daily price returns against the Nifty 50 price index. Cash dividends are excluded from returns.</p>
       </header>
+      {primary && benchmark && (
+        <section className="rounded-xl border border-border bg-muted/30 p-4 sm:p-5" aria-labelledby="risk-summary-heading">
+          <h4 id="risk-summary-heading" className="font-semibold">What the historical risk shows</h4>
+          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+            <div className="rounded-lg border border-border bg-card p-3"><dt className="font-medium">Price return</dt>
+              <dd className="mt-1 tabular-nums">{format(primary.period_return, "%")} vs {format(benchmark.period_return, "%")} for {report?.benchmark}</dd></div>
+            <div className="rounded-lg border border-border bg-card p-3"><dt className="font-medium">Largest drop from a peak</dt>
+              <dd className="mt-1 tabular-nums">{format(Math.abs(primary.max_drawdown), "%")} vs {format(Math.abs(benchmark.max_drawdown), "%")} for {report?.benchmark}</dd></div>
+            <div className="rounded-lg border border-border bg-card p-3"><dt className="font-medium">Price swings</dt>
+              <dd className="mt-1 tabular-nums">{format(primary.volatility, "%")} vs {format(benchmark.volatility, "%")} annualized</dd></div>
+          </dl>
+          <p className="mt-3 text-sm text-muted-foreground">These figures use the same {report?.observations} daily returns. Try the longer window to see how much the comparison depends on the dates.</p>
+        </section>
+      )}
       <div className="rounded-lg border border-border p-4">
         <p className="text-sm font-semibold">Portfolio stocks</p>
         <p className="mt-1 text-sm text-muted-foreground">{issuer.nse_symbol}{report?.peer_symbol ? ` and ${report.peer_symbol}` : " · add a second stock to simulate a portfolio"}</p>

@@ -119,19 +119,63 @@ export function DecisionTrace({ trace }: { trace: Trace[] }) {
   );
 }
 
-export function AgentReportView({ report }: { report: Report }) {
+const headlineMetrics = new Set(["revenue_from_operations", "profit_attributable_to_owners", "net_profit", "operating_margin"]);
+
+function InvestigationSummary({ report, baseline }: { report: Report; baseline?: string }) {
+  const changes = report.findings.filter((finding) => headlineMetrics.has(finding.metric) &&
+    ["percent", "percentage_points"].includes(finding.scale) && finding.kind !== "level");
+  const headline = (changes.length ? changes : report.findings.filter((finding) => finding.kind === "level")).slice(0, 3);
+  const statementCount = report.statement_evidence?.length ?? 0;
+  const reasons = new Set(report.gaps.map((gap) => gap.reason));
+  const missingExplanation = reasons.has("no_verified_causal_explanation") || reasons.has("no_verified_explanatory_passage");
+  const filingNote = report.notes[0];
+  return (
+    <section className="rounded-xl border border-border bg-muted/30 p-4 sm:p-5" aria-labelledby="report-summary-heading">
+      <h4 id="report-summary-heading" className="text-lg font-semibold">At a glance</h4>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {statementCount ? `${statementCount} cited statement figures are related to your question.` :
+          headline.length ? `These figures come from the selected filings.${baseline && changes.length ? (baseline === "qoq" ? " Changes are compared with the previous quarter." : " Changes are compared with the same period a year earlier.") : ""}` :
+            "There are no verified figures to summarize for this question."}
+      </p>
+      {headline.length > 0 && <dl className="mt-4 grid gap-2 sm:grid-cols-3">
+        {headline.map((finding) => (
+          <div key={`${finding.label}:${finding.metric}`} className="rounded-lg border border-border bg-card p-3">
+            <dt className="text-xs text-muted-foreground">{finding.label} · {metricLabel(finding.metric)}</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums">{finding.scale === "percentage_points" ?
+              formatPoints(finding.value) : formatAmount(finding.value, finding.scale, finding.kind !== "level")}</dd>
+          </div>
+        ))}
+      </dl>}
+      {filingNote && <div className="mt-4 border-t border-border pt-3 text-sm">
+        <p className="font-semibold">What the filing says</p>
+        <p className="mt-1 leading-relaxed">{filingNote.claim}</p>
+        <a href={filingNote.passage.official_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-medium text-primary hover:underline">Read the cited filing <ArrowUpRight size={13} /></a>
+      </div>}
+      {reasons.size > 0 && <div className="mt-4 border-t border-border pt-3 text-sm">
+        <p className="font-semibold">What remains unclear</p>
+        <p className="mt-1 text-muted-foreground">{missingExplanation ?
+          "The filings did not establish why the figures changed. See the evidence below for the missing periods, metrics, or passages." :
+          "Some figures or comparisons could not be verified. Review the gaps below before drawing a conclusion."}</p>
+      </div>}
+    </section>
+  );
+}
+
+export function AgentReportView({ report, baseline }: { report: Report; baseline?: string }) {
   const facts = new Map(report.verified_facts.map((fact) => [fact.id, fact]));
   return (
     <div className="mt-5 space-y-6">
-      <div className="rounded-lg border border-border bg-background p-4">
-        <p className="text-sm font-medium">Evidence cutoff {new Date(report.evidence_cutoff).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
+      <InvestigationSummary report={report} baseline={baseline} />
+      <details className="rounded-lg border border-border bg-background p-3">
+        <summary className="cursor-pointer text-sm font-medium">Report sources and verification settings</summary>
+        <p className="mt-2 text-xs text-muted-foreground">Evidence cutoff {new Date(report.evidence_cutoff).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {report.pinned_revision_ids.length} pinned revisions · {report.verified_facts.length} verified facts · {report.retries} targeted {report.retries === 1 ? "lookup" : "lookups"}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {report.groq_configured ? "Groq configured" : "Local deterministic controller"} · {report.jev_configured ? "Jev evidence gate configured" : "Verbatim evidence excerpts"}
         </p>
-      </div>
+      </details>
       {!!report.statement_evidence?.length && (
         <div>
           <h4 className="font-semibold">Statement figures related to your question</h4>
@@ -193,14 +237,14 @@ export function AgentReportView({ report }: { report: Report }) {
         ) : <p className="mt-2 text-sm text-muted-foreground">No supported explanation was found in the eligible filing passages.</p>}
       </div>
       {!!report.gaps.length && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-          <h4 className="font-semibold text-amber-900">Unresolved evidence</h4>
+        <details className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <summary className="cursor-pointer font-semibold text-amber-900">Evidence gaps ({report.gaps.length})</summary>
           <ul className="mt-2 space-y-1 text-sm text-amber-900">
             {report.gaps.map((gap, index) => (
               <li key={index}>{[gap.symbol, gap.metric ? metricLabel(gap.metric) : null, gap.slot?.replaceAll("_", " "), explain(gap.reason)].filter(Boolean).join(" · ")}</li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
     </div>
   );
@@ -287,7 +331,7 @@ export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, base
           <p role="status" className="text-sm font-medium capitalize text-primary">{run.status} · {traceLabel(run.progress)}</p>
           {run.error && <p className="mt-2 text-sm text-red-700">{run.error}</p>}
           <p className="mt-2 text-sm font-medium">{run.request.question}</p>
-          {run.report && <AgentReportView report={run.report} />}
+          {run.report && <AgentReportView report={run.report} baseline={run.request.baseline} />}
           <DecisionTrace trace={run.trace} />
           <Link href={`/reports/${run.id}`} className="mt-4 inline-block text-sm font-medium text-primary hover:underline">Open saved investigation</Link>
           {(run.status === "complete" || run.status === "partial") && <ReportActions runId={run.id} />}

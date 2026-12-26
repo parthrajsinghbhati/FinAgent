@@ -93,6 +93,42 @@ export function MetricValue({ row }: { row?: ValueRow }) {
   );
 }
 
+const comparisonMetrics = [
+  { key: "pe", label: "Price to earnings", context: "Price paid per ₹1 of trailing profit" },
+  { key: "pb", label: "Price to book", context: "Price paid per ₹1 of reported equity" },
+  { key: "ev_ebitda", label: "Enterprise value to EBITDA", context: "Business value per ₹1 of estimated operating earnings before interest, taxes and depreciation" },
+];
+
+function PeerValuationSummary({ primary, peer }: { primary: Subject; peer: Subject }) {
+  const pairs = comparisonMetrics.flatMap((metric) => {
+    const left = primary.rows.find((row) => row.key === metric.key)?.value;
+    const right = peer.rows.find((row) => row.key === metric.key)?.value;
+    return left && right && Number.isFinite(Number(left)) && Number.isFinite(Number(right)) && Number(right) > 0
+      ? [{ ...metric, left, right }] : [];
+  });
+  if (!pairs.length) return null;
+  return (
+    <section className="mt-4 rounded-xl border border-border bg-muted/30 p-4 sm:p-5" aria-labelledby="peer-valuation-summary">
+      <h4 id="peer-valuation-summary" className="font-semibold">How the two valuations compare</h4>
+      <dl className="mt-3 grid gap-3 lg:grid-cols-3">
+        {pairs.map(({ key, label, context, left, right }) => {
+          const change = (Number(left) / Number(right) - 1) * 100;
+          const rounded = Math.round(Math.abs(change) * 10) / 10;
+          return <div className="rounded-lg border border-border bg-card p-3" key={key}>
+            <dt className="text-sm font-medium">{label}</dt>
+            <dd className="mt-1 text-xs text-muted-foreground">{context}</dd>
+            <dd className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums">
+              <strong>{primary.symbol} {formatMetric(left, "multiple")}</strong><span>{peer.symbol} {formatMetric(right, "multiple")}</span>
+            </dd>
+            <dd className="mt-1 text-sm font-medium">{rounded ? `${primary.symbol} is ${rounded}% ${change > 0 ? "higher" : "lower"} on this measure.` : "The two multiples are about the same."}</dd>
+          </div>;
+        })}
+      </dl>
+      <p className="mt-3 text-sm text-muted-foreground">A lower multiple can reflect a lower price for the same financial measure. Check growth, debt, margins, and business mix before interpreting the difference.</p>
+    </section>
+  );
+}
+
 export function ComparableValuation({ report, error, selectedUrl, query, selected, periodStart, periodEnd, peerId }: {
   report?: ComparableReport;
   error?: boolean;
@@ -130,6 +166,7 @@ export function ComparableValuation({ report, error, selectedUrl, query, selecte
       </p>
       {!report.peer && <p className="mt-3 text-sm text-muted-foreground">Choose a comparable company from the <a href={`${selectedUrl}&view=peer`} className="font-medium text-primary hover:underline">Peer tab</a> to calculate indicative relative valuations.</p>}
       {report.peer_gap && <p role="status" className="mt-3 text-sm text-amber-800">{report.peer_gap}</p>}
+      {report.peer && report.price_date && !report.peer_gap && <PeerValuationSummary primary={report.primary} peer={report.peer} />}
       <div className="mt-4 overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-left text-sm">
           <thead>
