@@ -64,12 +64,12 @@ def test_private_report_query_checks_owner_and_published_state():
 
 
 def test_csv_pinned_citations_gaps_and_spreadsheet_safety():
-    fact = {"id": 7, "value": "-12.50", "scale": "crore", "period_start": "2026-07-01",
-            "period_end": "2026-09-30", "basis": "Ind AS", "scope": "consolidated",
+    fact = {"id": 7, "value": "-12.50", "scale": "million", "period_start": "2026-07-01",
+            "period_end": "2026-09-30", "basis": "US GAAP", "scope": "consolidated",
             "revision_id": 2, "locator": "table:1", "official_url": "https://example.com",
             "content_hash": "abc"}
     report = {"evidence_cutoff": "2026-10-30", "verified_facts": [fact],
-              "findings": [{"metric": "profit", "label": "=malicious()", "value": "-12.50", "scale": "crore",
+              "findings": [{"metric": "profit", "label": "=malicious()", "value": "-12.50", "scale": "million",
                             "fact_ids": [7]}], "notes": [], "gaps": [{"reason": "period_mismatch"}]}
     request = dict(mode="historical", primary_issuer_id="issuer_test", baseline="yoy")
     rows = list(csv.DictReader(io.StringIO(export_report(report, request))))

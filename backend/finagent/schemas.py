@@ -1,21 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-
-class IssuerOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    name: str
-    symbol: str
-    nse_symbol: str
-    cik: str | None
-    isin: str | None
-    market_segment: str | None
-    industry: str | None
-    live_data_available: bool = False
+from pydantic import BaseModel, Field, model_validator
 
 
 class QuarterOut(BaseModel):
@@ -92,17 +78,6 @@ class HistoricalReport(BaseModel):
     rows: list[HistoricalMetric]
 
 
-class PeerSubject(BaseModel):
-    issuer_id: str
-    name: str
-    nse_symbol: str
-    industry: str | None
-    intake_status: str
-    checked_at: datetime | None = None
-    intake_message: str | None = None
-    has_selected_period: bool
-
-
 class PeerValue(BaseModel):
     source: FactOut | None = None
     value: str | None = None
@@ -125,17 +100,6 @@ class PeerMetric(BaseModel):
     spread_gap_reason: str | None = None
     growth_spread_pp: str | None = None
     growth_spread_gap_reason: str | None = None
-
-
-class PeerReport(BaseModel):
-    primary: PeerSubject
-    peer: PeerSubject
-    selected_period: PeriodRange
-    prior_year_period: PeriodRange
-    earlier_common_periods: list[PeriodRange]
-    evidence_cutoff: datetime
-    rows: list[PeerMetric]
-
 
 
 class InvestigationRequest(BaseModel):

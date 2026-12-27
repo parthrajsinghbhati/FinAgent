@@ -14,20 +14,21 @@ from finagent.db import get_session
 from finagent.investigations import run_output
 from finagent.models import AnalysisRun, ReportFeedback
 from finagent.schemas import ReportFeedbackIn
+from finagent.us_scope import SOURCE_MODE
 
 router = APIRouter()
 Database = Annotated[Session, Depends(get_session)]
 
 
 def owned_run(db: Session, owner: str, run_id: str, *, published: bool = False) -> AnalysisRun:
-    run = db.scalar(select(AnalysisRun).where(AnalysisRun.id == run_id, AnalysisRun.owner_id == owner))
+    run = db.scalar(select(AnalysisRun).where(AnalysisRun.id == run_id, AnalysisRun.owner_id == owner, AnalysisRun.source_mode == SOURCE_MODE))
     if run is None or (published and (run.status not in {"complete", "partial"} or not run.result)):
         raise HTTPException(404, "Report not found.")
     return run
 
 
 def history(db: Session, owner: str, limit: int, offset: int, *, published: bool):
-    statement = select(AnalysisRun).where(AnalysisRun.owner_id == owner)
+    statement = select(AnalysisRun).where(AnalysisRun.owner_id == owner, AnalysisRun.source_mode == SOURCE_MODE)
     if published:
         statement = statement.where(AnalysisRun.status.in_(["complete", "partial"]))
     rows = db.scalars(statement.order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc()).offset(offset).limit(limit))

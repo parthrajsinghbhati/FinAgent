@@ -17,6 +17,7 @@ from finagent.agent_graph import build_graph
 from finagent.config import settings
 from finagent.db import SessionLocal
 from finagent.models import AnalysisRun
+from finagent.us_scope import SOURCE_MODE
 from finagent.schemas import AnalysisRunOut, InvestigationRequest
 
 logger = logging.getLogger(__name__)
@@ -41,25 +42,25 @@ def create_run(db: Session, goal: InvestigationRequest, key: str | None, owner_i
     if key:
         prior = db.scalar(select(AnalysisRun).where(AnalysisRun.owner_id == owner_id, AnalysisRun.idempotency_key == key))
         if prior:
-            if prior.request != request or prior.source_mode != settings.data_mode:
+            if prior.request != request or prior.source_mode != SOURCE_MODE:
                 raise InvestigationError("The idempotency key already belongs to a different investigation.")
             return prior, False
     active = db.scalar(select(func.count()).select_from(AnalysisRun).where(
-        AnalysisRun.owner_id == owner_id, AnalysisRun.status.in_(["queued", "running"])
+        AnalysisRun.owner_id == owner_id, AnalysisRun.source_mode == SOURCE_MODE, AnalysisRun.status.in_(["queued", "running"])
     ))
     if active >= settings.max_active_runs_per_user:
         raise QueueLimitError("Too many active investigations. Wait for one to finish.")
     run_id = str(uuid4())
     now = datetime.now(timezone.utc)
     inserted_id = db.scalar(insert(AnalysisRun).values(
-        id=run_id, owner_id=owner_id, idempotency_key=key, request=request, source_mode=settings.data_mode,
+        id=run_id, owner_id=owner_id, idempotency_key=key, request=request, source_mode=SOURCE_MODE,
         status="queued", progress="queued", created_at=now, updated_at=now, trace=[],
     ).on_conflict_do_nothing(index_elements=["owner_id", "idempotency_key"]).returning(AnalysisRun.id))
     if inserted_id is not None:
         run = db.get(AnalysisRun, run_id)
         return run, True
     run = db.scalar(select(AnalysisRun).where(AnalysisRun.owner_id == owner_id, AnalysisRun.idempotency_key == key))
-    if run.request != request or run.source_mode != settings.data_mode:
+    if run.request != request or run.source_mode != SOURCE_MODE:
         raise InvestigationError("The idempotency key already belongs to a different investigation.")
     return run, False
 
@@ -86,7 +87,7 @@ def run_analysis(run_id: str) -> bool:
             return False
         with SessionLocal.begin() as db:
             run = db.get(AnalysisRun, run_id, with_for_update=True)
-            if not run or not run.owner_id or run.status not in {"queued", "running"}:
+            if not run or run.source_mode != SOURCE_MODE or not run.owner_id or run.status not in {"queued", "running"}:
                 return False
             now = datetime.now(timezone.utc)
             exhausted = run.attempts >= MAX_ATTEMPTS or now - run.created_at > QUEUE_DEADLINE
@@ -141,6 +142,6 @@ def run_analysis(run_id: str) -> bool:
 def process_pending() -> int:
     with SessionLocal() as db:
         ids = db.scalars(select(AnalysisRun.id).where(
-            AnalysisRun.owner_id.is_not(None), AnalysisRun.status.in_(["queued", "running"])
+            AnalysisRun.source_mode == SOURCE_MODE, AnalysisRun.owner_id.is_not(None), AnalysisRun.status.in_(["queued", "running"])
         ).order_by(AnalysisRun.created_at).limit(50)).all()
     return sum(run_analysis(run_id) for run_id in ids)

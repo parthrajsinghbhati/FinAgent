@@ -11,7 +11,7 @@ depends_on = None
 
 def upgrade():
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    issuers = op.create_table(
+    op.create_table(
         "issuers",
         sa.Column("id", sa.String(40), primary_key=True),
         sa.Column("name", sa.String(150), nullable=False),
@@ -19,10 +19,6 @@ def upgrade():
         sa.Column("nse_symbol", sa.String(20), nullable=False, unique=True),
         sa.Column("cik", sa.String(10), nullable=False, unique=True),
     )
-    op.bulk_insert(issuers, [
-        {"id": "issuer_infosys", "name": "Infosys Limited", "symbol": "INFY", "nse_symbol": "INFY", "cik": "0001067491"},
-        {"id": "issuer_wipro", "name": "Wipro Limited", "symbol": "WIT", "nse_symbol": "WIPRO", "cik": "0001123799"},
-    ])
     op.create_table(
         "filings",
         sa.Column("id", sa.Integer, primary_key=True),

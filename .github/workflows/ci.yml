@@ -18,7 +18,6 @@ jobs:
           --health-timeout 3s
           --health-retries 15
     env:
-      DATA_MODE: fixture
       FINAGENT_INTEGRATION: "1"
       DATABASE_URL: postgresql+psycopg://finagent:finagent_dev@localhost:5432/finagent
       JEV_ENABLED: "false"

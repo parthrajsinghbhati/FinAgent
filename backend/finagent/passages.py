@@ -4,17 +4,19 @@ import hashlib
 import re
 from dataclasses import dataclass
 from datetime import date
-from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from finagent.config import settings
+from finagent.edgar import EdgarClient, SEC_ARCHIVES
+from finagent.evidence import IntakeError
+from finagent.us_scope import SEC_CONTACT, SOURCE_MODE
 from finagent.models import EvidenceRevision, Filing, Passage
 
-INDEX_VERSION = "filing-text-v4"
-XBRL = "{http://www.xbrl.org/2003/instance}"
+INDEX_VERSION = "us-edgar-text-v1"
 STOP = {"what", "why", "how", "the", "was", "were", "and", "for", "with", "this", "that", "from", "does", "did", "are", "say", "company", "financial", "results", "change", "changed", "changes", "disclosure", "disclosures", "explain", "explains", "compare", "comparison"}
 
 
@@ -75,44 +77,25 @@ def extract_passages(raw: bytes, provider: str, start: date, end: date) -> list[
                 result.append(ExtractedPassage(f"html:{element.name}:{index}:chunk:{part}", "Filing paragraph", chunk, start, end))
             if len(result) >= 250:
                 break
-    elif provider == "nse":
-        try:
-            root = ET.fromstring(raw)
-        except ET.ParseError:
-            return []
-        contexts = {el.get("id"): el for el in root.findall(XBRL + "context")}
-        for index, element in enumerate(root):
-            tag = element.tag.split("}")[-1]
-            if not ("TextBlock" in tag or "NotesOn" in tag or "Explanatory" in tag):
-                continue
-            context_id = element.get("contextRef")
-            context = contexts.get(context_id)
-            if context is None:
-                continue
-            try:
-                period_start = date.fromisoformat(context.findtext(f"{XBRL}period/{XBRL}startDate"))
-                period_end = date.fromisoformat(context.findtext(f"{XBRL}period/{XBRL}endDate"))
-            except (ValueError, TypeError):
-                continue
-            if (period_start, period_end) != (start, end):
-                continue
-            text = BeautifulSoup(element.text or "", "html.parser").get_text(" ", strip=True)
-            for part, chunk in enumerate(chunks(text)):
-                result.append(ExtractedPassage(
-                    f"xbrl:{tag};context:{context_id};element:{index};chunk:{part}",
-                    tag[:160], chunk, start, end,
-                ))
-            if len(result) >= 250:
-                break
     return result[:250]
 
 
 def source_integrity(revision: EvidenceRevision) -> bool:
-    return bool(revision.raw_document and hashlib.sha256(revision.raw_document).hexdigest() == revision.content_hash)
+    return bool(revision.narrative_document and hashlib.sha256(revision.narrative_document).hexdigest() == revision.narrative_hash)
 
 
 def index_revision(db: Session, revision: EvidenceRevision, filing: Filing, start: date, end: date) -> int:
-    if revision.source_mode == "fixture" or revision.reporting_period_end != end or not source_integrity(revision):
+    if revision.source_mode != SOURCE_MODE or revision.reporting_period_end != end or filing.provider != "edgar":
+        return 0
+    revision = db.get(EvidenceRevision, revision.id, with_for_update=True, populate_existing=True)
+    if not revision.narrative_document and filing.official_url.startswith(SEC_ARCHIVES + "/"):
+        try:
+            with EdgarClient(settings.sec_user_agent or SEC_CONTACT) as client:
+                revision.narrative_document = client.get(filing.official_url)
+            revision.narrative_hash = hashlib.sha256(revision.narrative_document).hexdigest()
+        except IntakeError:
+            return 0
+    if not source_integrity(revision):
         return 0
     existing = db.scalar(select(func.count()).select_from(Passage).where(
         Passage.revision_id == revision.id, Passage.index_version == INDEX_VERSION,
@@ -120,7 +103,7 @@ def index_revision(db: Session, revision: EvidenceRevision, filing: Filing, star
     ))
     if existing:
         return existing
-    passages = extract_passages(revision.raw_document, filing.provider, start, end)
+    passages = extract_passages(revision.narrative_document, filing.provider, start, end)
     if not passages:
         return 0
     db.execute(insert(Passage).values([
@@ -171,7 +154,7 @@ def retrieve_passages(
                 continue
             if revision.id not in parsed:
                 parsed[revision.id] = {
-                    item.locator: item.text for item in extract_passages(revision.raw_document, filing.provider, start, end)
+                    item.locator: item.text for item in extract_passages(revision.narrative_document, filing.provider, start, end)
                 } if source_integrity(revision) else {}
             if parsed[revision.id].get(passage.locator) != passage.passage_text:
                 continue
@@ -180,7 +163,7 @@ def retrieve_passages(
                 "passage_id": passage.id, "issuer_id": issuer_id, "revision_id": revision.id,
                 "text": passage.passage_text, "section": passage.section,
                 "locator": passage.locator, "official_url": filing.official_url,
-                "provider": filing.provider, "content_hash": revision.content_hash,
+                "provider": filing.provider, "content_hash": revision.narrative_hash,
                 "period_start": start.isoformat(), "period_end": end.isoformat(), "rank": float(score),
             })
             if len(seen) >= 3:

@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Building2, ChartNoAxesCombined } from "lucide-react";
-import { redirect } from "next/navigation";
+import { Show, SignInButton } from "@clerk/nextjs";
+import { AgentInvestigation } from "@/components/agent-investigation";
+import { clerkConfigured } from "@/lib/clerk-config";
 import { AccountMenu } from "@/components/account-menu";
 import { RiskChart } from "@/components/risk-chart";
 import { UsCompanySearch } from "@/components/us-company-search";
 import { UsDcf } from "@/components/us-dcf";
 import { calculateRisk } from "@/lib/research-calculators";
 import { financialRatios, statementFields, type Field, type FilingPeriod } from "@/lib/sec-financials";
-import { companyByTicker, searchCompanies, type UsCompany } from "@/lib/us-catalog";
+import { companyByTicker, searchCompanies, usIssuerId, type UsCompany } from "@/lib/us-catalog";
 import { getFinancials, getMarketPrices } from "@/lib/us-data";
 import { benchmarkTicker, marketLicense, marketSource } from "@/lib/us-market";
 
@@ -171,11 +173,6 @@ async function RiskWorkspace({ company }: { company: UsCompany }) {
 
 export default async function Home({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  if (text(params.issuer).startsWith("issuer_")) {
-    const legacy = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) if (typeof value === "string") legacy.set(key, value);
-    redirect(`/india?${legacy}`);
-  }
   const query = text(params.q);
   const symbol = text(params.symbol).toUpperCase();
   const results = searchCompanies(query);
@@ -205,6 +202,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       {symbol && !company && <p role="status">No SEC-listed company was found for {symbol}.</p>}
       {company && <article className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div><p className="text-sm font-medium text-primary">{company.exchange} · {company.ticker}</p><h2 className="text-2xl font-semibold">{company.name}</h2></div>
+        {clerkConfigured() && <>
+          <Show when="signed-in">
+            <AgentInvestigation key={`${company.cik}/${view === "peer" ? peer?.cik : ""}/${text(params.period)}`}
+              primaryIssuerId={usIssuerId(company)} peerIssuerId={view === "peer" && peer ? usIssuerId(peer) : undefined}
+              periodEnd={view === "financials" && /^\d{4}-\d{2}-\d{2}$/.test(text(params.period)) ? text(params.period) : undefined}
+              baseline="yoy" />
+          </Show>
+          <Show when="signed-out">
+            <div className="rounded-lg border border-border p-4">
+              <h3 className="text-lg font-semibold">Ask FinAgent</h3>
+              <p className="mt-1 text-sm text-muted-foreground">Ask about SEC filings and save your cited report.</p>
+              <SignInButton mode="modal"><button className="mt-2 text-sm font-semibold text-primary hover:underline">Sign in to ask a question</button></SignInButton>
+            </div>
+          </Show>
+        </>}
         <nav aria-label="Company analysis" className="flex flex-wrap border-b border-border">
           {views.map(([key, label]) => <Link key={key} href={companyUrl(company.ticker, key)} prefetch={false}
             aria-current={key === view ? "page" : undefined}
@@ -231,7 +243,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       </section>}
       <footer className="flex flex-wrap gap-4 border-t border-border pt-4 text-sm text-muted-foreground">
         <a href="https://www.sec.gov/search-filings/edgar-application-programming-interfaces" className="hover:underline">SEC EDGAR</a>
-        <Link href="/india" className="hover:underline">Legacy India research</Link>
       </footer>
     </main>
   </>;

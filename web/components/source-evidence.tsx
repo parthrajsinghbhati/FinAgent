@@ -16,7 +16,7 @@ export function SourceEvidence({ title, fact }: { title: string; fact: Financial
       </dl>
       {fact.source_mode === "live" ? (
         <a href={fact.official_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-          Open {fact.provider === "nse" ? "NSE" : "SEC"} filing <ArrowUpRight size={13} />
+          Open SEC filing <ArrowUpRight size={13} />
         </a>
       ) : <p className="mt-2 text-xs text-muted-foreground">Development fixture</p>}
     </div>

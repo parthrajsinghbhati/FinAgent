@@ -20,7 +20,7 @@ class Observation:
     scale: str
     definition: str
     locator: str
-    basis: str = "Ind AS"
+    basis: str = "US GAAP"
     scope: str = "consolidated"
     period_type: str = "quarter"
 

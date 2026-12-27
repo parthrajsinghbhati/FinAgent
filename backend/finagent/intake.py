@@ -10,10 +10,9 @@ from sqlalchemy.orm import Session
 from finagent.config import settings
 from finagent.edgar import EdgarClient
 from finagent.evidence import DownloadedResult, IntakeError
-from finagent.nse import NseClient
 from finagent.models import EvidenceRevision, Fact, Filing, Issuer, IssuerIntakeState
 
-SUPPORTED_ISSUER = "issuer_infosys"
+from finagent.us_scope import SEC_CONTACT, SOURCE_MODE, us_issuer_id
 
 
 def save_result(db: Session, issuer: Issuer, result: DownloadedResult, fetched_at: datetime) -> None:
@@ -41,7 +40,7 @@ def save_result(db: Session, issuer: Issuer, result: DownloadedResult, fetched_a
         "filing_id": filing_id,
         "content_hash": hashlib.sha256(result.raw).hexdigest(),
         "parser_version": result.parser_version,
-        "source_mode": "live",
+        "source_mode": SOURCE_MODE,
     }
     db.execute(insert(EvidenceRevision).values(
         **revision_key,
@@ -58,7 +57,7 @@ def save_result(db: Session, issuer: Issuer, result: DownloadedResult, fetched_a
             "period_end": observation.period_end,
             "period_type": observation.period_type,
             "value": observation.value,
-            "currency": "INR",
+            "currency": "USD",
             "scale": observation.scale,
             "basis": observation.basis,
             "scope": observation.scope,
@@ -71,12 +70,6 @@ def save_result(db: Session, issuer: Issuer, result: DownloadedResult, fetched_a
     ]).on_conflict_do_nothing())
 
 
-def has_live_source(issuer: Issuer) -> bool:
-    return (issuer.id == SUPPORTED_ISSUER and issuer.cik is not None) or (
-        issuer.catalog_active and issuer.isin is not None and issuer.market_segment in {"equities", "reitsinvits"}
-    )
-
-
 def intake_is_fresh(state: IssuerIntakeState | None) -> bool:
     if state is None:
         return False
@@ -84,48 +77,45 @@ def intake_is_fresh(state: IssuerIntakeState | None) -> bool:
     return datetime.now(timezone.utc) - state.checked_at < ttl
 
 
-def refresh_issuer(db: Session, issuer: Issuer, *, force: bool = False) -> IssuerIntakeState | None:
-    if not has_live_source(issuer):
-        return None
-    state = db.get(IssuerIntakeState, issuer.id)
-    if not force and intake_is_fresh(state):
-        return state
-    # Serialize refreshes across API processes and recheck after the lock.
-    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:issuer_id))"), {"issuer_id": issuer.id})
-    state = db.get(IssuerIntakeState, issuer.id, populate_existing=True)
-    if not force and intake_is_fresh(state):
-        return state
+def refresh_issuer(db: Session, issuer_id: str) -> Issuer:
+    if not us_issuer_id(issuer_id):
+        raise IntakeError("Unknown U.S. issuer.")
+    cik = issuer_id.removeprefix("issuer_us_")
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:issuer_id))"), {"issuer_id": issuer_id})
+    issuer = db.get(Issuer, issuer_id)
+    state = db.get(IssuerIntakeState, issuer_id)
+    if issuer is not None and intake_is_fresh(state):
+        if state.status == "unavailable":
+            exists = db.scalar(select(Filing.id).where(Filing.issuer_id == issuer_id).limit(1))
+            if exists is None:
+                raise IntakeError(state.error or "SEC data is unavailable.")
+        return issuer
 
     try:
-        warning = None
-        if issuer.id == SUPPORTED_ISSUER and issuer.cik:
-            # Preserve the verified SEC pathway; use the same NSE source as
-            # other constituents if the SEC source is temporarily unavailable.
-            try:
-                with EdgarClient(settings.sec_user_agent) as client:
-                    results = client.discover_infosys(issuer.cik)
-            except IntakeError:
-                if issuer.isin is None:
-                    raise
-                with NseClient() as client:
-                    results = client.discover(issuer.nse_symbol, issuer.isin, issuer.market_segment)
-                    warning = client.warning
-        else:
-            with NseClient() as client:
-                results = client.discover(issuer.nse_symbol, issuer.isin, issuer.market_segment)
-                warning = client.warning
+        with EdgarClient(settings.sec_user_agent or SEC_CONTACT) as client:
+            submissions = client.submissions(cik)
+            if issuer is None:
+                tickers = submissions.get("tickers") or []
+                if not tickers or not submissions.get("name"):
+                    raise IntakeError("The SEC issuer has no listed ticker.")
+                issuer = Issuer(id=issuer_id, cik=cik, symbol=tickers[0][:20], name=submissions["name"][:150])
+                db.add(issuer)
+                db.flush()
+            results = client.discover(cik, submissions)
         checked_at = datetime.now(timezone.utc)
         for result in results:
             save_result(db, issuer, result, checked_at)
-        status, error = ("partial", warning) if warning else ("ok", None)
+        status, error = "ok", None
     except IntakeError as exc:
+        if issuer is None or not db.scalar(select(Filing.id).where(Filing.issuer_id == issuer_id).limit(1)):
+            raise
         checked_at = datetime.now(timezone.utc)
         status, error = "unavailable", str(exc)
 
-    values = {"issuer_id": issuer.id, "checked_at": checked_at, "status": status, "error": error}
+    values = {"issuer_id": issuer_id, "checked_at": checked_at, "status": status, "error": error}
     db.execute(insert(IssuerIntakeState).values(**values).on_conflict_do_update(
         index_elements=["issuer_id"],
         set_={"checked_at": checked_at, "status": status, "error": error},
     ))
     db.flush()
-    return db.get(IssuerIntakeState, issuer.id, populate_existing=True)
+    return issuer

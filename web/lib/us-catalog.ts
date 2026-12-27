@@ -35,3 +35,12 @@ export function searchCompanies(query: string, limit = 12) {
     .sort((left, right) => score(left) - score(right) || left.ticker.localeCompare(right.ticker))
     .slice(0, limit);
 }
+
+export function usIssuerId(company: UsCompany) {
+  return `issuer_us_${String(company.cik).padStart(10, "0")}`;
+}
+
+export function tickerForIssuerId(identifier: string) {
+  const cik = Number(identifier.replace(/^issuer_us_/, ""));
+  return [...companies.values()].find(company => company.cik === cik)?.ticker ?? "U.S. issuer";
+}

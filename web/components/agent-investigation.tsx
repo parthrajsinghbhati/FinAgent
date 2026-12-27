@@ -65,7 +65,7 @@ export type Run = {
 type Goal = {
   primaryIssuerId: string;
   peerIssuerId?: string;
-  period?: PeriodRange;
+  periodEnd?: string;
   baseline: "yoy" | "qoq";
 };
 
@@ -174,7 +174,7 @@ export function AgentReportView({ report, baseline, question }: { report: Report
       <InvestigationSummary report={report} baseline={baseline} question={question} />
       <details className="rounded-lg border border-border bg-background p-3">
         <summary className="cursor-pointer text-sm font-medium">Report sources and verification settings</summary>
-        <p className="mt-2 text-xs text-muted-foreground">Evidence cutoff {new Date(report.evidence_cutoff).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
+        <p className="mt-2 text-xs text-muted-foreground">Evidence cutoff {new Date(report.evidence_cutoff).toLocaleString("en-US", { timeZone: "UTC" })} UTC</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {report.pinned_revision_ids.length} pinned revisions · {report.verified_facts.length} verified facts · {report.retries} targeted {report.retries === 1 ? "lookup" : "lookups"}
         </p>
@@ -235,7 +235,7 @@ export function AgentReportView({ report, baseline, question }: { report: Report
                 {note.claim !== note.quote && <blockquote className="mt-2 border-l-2 border-border pl-3 text-xs text-muted-foreground">{note.quote}</blockquote>}
                 <p className="mt-2 break-all text-xs text-muted-foreground">{note.passage.section} · {note.passage.locator}</p>
                 <a href={note.passage.official_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-                  Open {note.passage.provider === "nse" ? "NSE" : "SEC"} filing <ArrowUpRight size={13} />
+                  Open SEC filing <ArrowUpRight size={13} />
                 </a>
               </article>
             ))}
@@ -256,7 +256,7 @@ export function AgentReportView({ report, baseline, question }: { report: Report
   );
 }
 
-export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, baseline }: Goal) {
+export function AgentInvestigation({ primaryIssuerId, peerIssuerId, periodEnd, baseline }: Goal) {
   const [question, setQuestion] = useState("");
   const [run, setRun] = useState<Run | null>(null);
   const [starting, setStarting] = useState(false);
@@ -302,7 +302,7 @@ export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, base
         body: JSON.stringify({
           mode: peerIssuerId ? "peer" : "historical", primary_issuer_id: primaryIssuerId,
           peer_issuer_id: peerIssuerId ?? null,
-          period_start: period?.period_start, period_end: period?.period_end,
+          period_end: periodEnd,
           baseline: peerIssuerId ? "yoy" : baseline, question: question.trim(),
         }),
       });
@@ -321,7 +321,7 @@ export function AgentInvestigation({ primaryIssuerId, peerIssuerId, period, base
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 id="agent-heading" className="text-xl font-semibold tracking-tight">Ask FinAgent</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{peerIssuerId ? "Ask about this comparison" : "Ask about this company"} and get a report with filing citations.{period ? ` Reporting period ends ${period.period_end}.` : " Uses the latest available filing."}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{peerIssuerId ? "Ask about this comparison" : "Ask about this company"} and get a report with filing citations.{periodEnd ? ` Reporting period ends ${periodEnd}.` : " Uses the latest available filing."}</p>
         </div>
         <button type="button" onClick={start} disabled={!!running || question.trim().length < 3}
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">

@@ -5,13 +5,10 @@ services:
       - "127.0.0.1:55432:5432"
   migrate:
     environment: &stage_env
-      DATA_MODE: fixture
       GROQ_API_KEY: ""
       TYPESAFE_API_KEY: ""
       JEV_ENABLED: "false"
       CLERK_AUTHORIZED_PARTIES: http://localhost:3001,http://127.0.0.1:3001
-  worker:
-    environment: *stage_env
   investigation-worker:
     environment: *stage_env
   api:

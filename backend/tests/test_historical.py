@@ -16,13 +16,13 @@ METRIC = "revenue_from_operations"
 
 def fact(
     identifier, period, value, *, revision=10, reporting_end=CURRENT.end,
-    published=CURRENT_PUBLICATION, metric=METRIC, scale="crore", scope="consolidated",
-    basis="Ind AS", definition="reported_revenue_from_operations",
+    published=CURRENT_PUBLICATION, metric=METRIC, scale="million", scope="consolidated",
+    basis="US GAAP", definition="reported_revenue_from_operations",
 ):
     return CitedFact(
         FactOut(
             id=identifier, metric=metric, period_start=period.start, period_end=period.end,
-            period_type=period.kind, value=str(value), currency="INR", scale=scale,
+            period_type=period.kind, value=str(value), currency="USD", scale=scale,
             basis=basis, scope=scope, row_label=metric, raw_value=str(value), definition=definition,
             locator=f"table:1;row:{identifier};column:1", source_mode="live",
             official_url="https://www.sec.gov/example.htm", provider="edgar",
@@ -77,8 +77,8 @@ def test_fallback_requires_same_scope_basis_definition_and_original_period():
                         published=YOY_PUBLICATION, basis="IFRS"))
     row = report(records).rows[0]
     assert row.gap_reason in {"scope_mismatch", "basis_mismatch"}
-    records.append(fact(4, baseline, 8000, revision=4, reporting_end=baseline.end,
-                        published=YOY_PUBLICATION, scale="lakh"))
+    records.append(fact(4, baseline, 80_000_000, revision=4, reporting_end=baseline.end,
+                        published=YOY_PUBLICATION, scale="usd"))
     result = report(records).rows[0]
     assert result.baseline.id == 4
     assert Decimal(result.baseline_value) == Decimal("80")

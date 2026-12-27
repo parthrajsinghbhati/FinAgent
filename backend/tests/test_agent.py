@@ -49,17 +49,6 @@ def test_jev_timeout_preserves_the_attributed_excerpt(monkeypatch):
     assert accepted[0]["verification"] == "verified_excerpt" and accepted[0]["judge"] is None
 
 
-def test_nse_passage_retrieval_keeps_exact_period():
-    raw = b"""<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:s="http://www.sebi.gov.in/xbrl/2026-01-31/in-capmkt">
-    <xbrli:context id="quarter"><xbrli:period><xbrli:startDate>2026-07-01</xbrli:startDate><xbrli:endDate>2026-09-30</xbrli:endDate></xbrli:period></xbrli:context>
-    <xbrli:context id="half"><xbrli:period><xbrli:startDate>2026-04-01</xbrli:startDate><xbrli:endDate>2026-09-30</xbrli:endDate></xbrli:period></xbrli:context>
-    <s:DisclosureOfNotesOnFinancialResultsExplanatoryTextBlock contextRef="quarter">The company reports a change in the provision for expected credit losses in the current quarter.</s:DisclosureOfNotesOnFinancialResultsExplanatoryTextBlock>
-    <s:DisclosureOfNotesOnFinancialResultsExplanatoryTextBlock contextRef="half">The half year report includes different dates and should be excluded from the selected quarter.</s:DisclosureOfNotesOnFinancialResultsExplanatoryTextBlock>
-    </xbrli:xbrl>"""
-    result = extract_passages(raw, "nse", date(2026, 7, 1), date(2026, 9, 30))
-    assert len(result) == 1 and "context:quarter" in result[0].locator
-
-
 def test_graph_recovers_wrong_period_with_bounded_exact_lookup(monkeypatch):
     target = {"key": "first:revenue:baseline", "issuer_id": "first", "symbol": "FIRST",
               "metric": "revenue", "slot": "baseline", "start": "2025-07-01", "end": "2025-09-30",
@@ -70,7 +59,7 @@ def test_graph_recovers_wrong_period_with_bounded_exact_lookup(monkeypatch):
         "issuer_ids": ["first"], "symbols": {"first": "FIRST"},
         "pinned_revision_ids": [1], "narrative_revision_ids": [],
         "targets": [target], "recipes": [{"metric": "revenue", "label": "verified",
-            "kind": "level", "value": "10", "scale": "crore", "requires": [target["key"]], "formula": None}],
+            "kind": "level", "value": "10", "scale": "million", "requires": [target["key"]], "formula": None}],
         "intake": [], "comparison_gaps": [],
     }
 
@@ -89,7 +78,7 @@ def test_graph_recovers_wrong_period_with_bounded_exact_lookup(monkeypatch):
     monkeypatch.setattr(agent_graph, "evidence_notes", lambda *_: ([], [], "no_eligible_passages"))
     monkeypatch.setattr(agent_graph, "choose_action", lambda allowed, *_: (allowed[0] if allowed else "stop", "test", "deterministic"))
     graph = agent_graph.build_graph()
-    state = graph.invoke({"run_id": "", "request": {"question": "Revenue?"}, "source_mode": "fixture", "trace": []})
+    state = graph.invoke({"run_id": "", "request": {"question": "Revenue?"}, "source_mode": "us", "trace": []})
     report = state["report"]
     assert report["status"] == "partial" and report["retries"] == 2
     assert report["findings"][0]["fact_ids"] == [2]

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { AccountMenu } from "@/components/account-menu";
+import { tickerForIssuerId } from "@/lib/us-catalog";
 import { privateFetch } from "@/lib/private-api";
 
 export const dynamic = "force-dynamic";
@@ -27,9 +28,9 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         {rows.slice(0, 20).map((row) => (
           <Link key={row.id} href={`/reports/${row.id}`} className="flex items-center gap-4 p-5 hover:bg-muted">
             <div className="min-w-0 flex-1">
-              <p className="text-xs capitalize text-muted-foreground">{row.request.mode} · {new Date(row.created_at).toLocaleDateString("en-IN")} {row.selected_period && `· Quarter ended ${row.selected_period.period_end}`}</p>
+              <p className="text-xs capitalize text-muted-foreground">{row.request.mode} · {new Date(row.created_at).toLocaleDateString("en-US")} {row.selected_period && `· Period ended ${row.selected_period.period_end}`}</p>
               <p className="mt-1 font-medium">{row.request.question}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{row.request.primary_issuer_id.replace("issuer_", "").toUpperCase()}{row.request.peer_issuer_id && " / " + row.request.peer_issuer_id.replace("issuer_", "").toUpperCase()}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{tickerForIssuerId(row.request.primary_issuer_id)}{row.request.peer_issuer_id && " / " + tickerForIssuerId(row.request.peer_issuer_id)}</p>
             </div>
             <span className="rounded-full border border-border px-3 py-1 text-xs capitalize">{row.status}</span>
             <ArrowUpRight size={16} />

@@ -2,7 +2,7 @@
 
 from calendar import monthrange
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from typing import Literal
 
@@ -16,14 +16,9 @@ from finagent.schemas import (
 )
 
 PERIOD_MONTHS = {"quarter": 3, "half_year": 6, "annual": 12}
-# Financial amounts may have originated in different reporting scales.
-CRORE_FACTORS = {
-    "rupee": Decimal("0.0000001"),
-    "lakh": Decimal("0.01"),
-    "million": Decimal("0.1"),
-    "crore": Decimal("1"),
-    "billion": Decimal("100"),
-}
+# Convert USD source scales to a common unit for comparison.
+MILLION_FACTORS = {"usd": Decimal("0.000001"), "million": Decimal("1"), "billion": Decimal("1000")}
+DURATION_BOUNDS = {"quarter": (75, 110), "half_year": (155, 210), "annual": (350, 380)}
 MATERIAL_METRICS = {"revenue_from_operations", "profit_attributable_to_owners"}
 MIN_TIME = datetime.min.replace(tzinfo=timezone.utc)
 
@@ -36,10 +31,8 @@ class Period:
 
     @classmethod
     def from_dates(cls, start: date, end: date, kind: str):
-        months = PERIOD_MONTHS.get(kind)
-        if months is None or start.day != 1 or end.day != monthrange(end.year, end.month)[1]:
-            raise ValueError("Unsupported financial reporting period.")
-        if (end.year - start.year) * 12 + end.month - start.month + 1 != months:
+        bounds = DURATION_BOUNDS.get(kind)
+        if bounds is None or not bounds[0] <= (end - start).days <= bounds[1]:
             raise ValueError("Reporting duration does not match its period type.")
         return cls(start, end, kind)
 
@@ -47,7 +40,9 @@ class Period:
         def shift_date(value: date, last_day: bool):
             year, month = divmod(value.year * 12 + value.month - 1 + months, 12)
             month += 1
-            return date(year, month, monthrange(year, month)[1] if last_day else 1)
+            month_end = monthrange(year, month)[1]
+            calendar_end = last_day and value.day == monthrange(value.year, value.month)[1]
+            return date(year, month, month_end if calendar_end else min(value.day, month_end))
         return Period(shift_date(self.start, False), shift_date(self.end, True), self.kind)
 
     def output(self):
@@ -79,10 +74,10 @@ def normalized(fact: FactOut) -> tuple[Decimal, str] | None:
     value = Decimal(fact.value)
     if not value.is_finite():
         return None
-    if fact.scale in CRORE_FACTORS:
+    if fact.scale in MILLION_FACTORS:
         with localcontext() as context:
             context.prec = 50
-            return value * CRORE_FACTORS[fact.scale], "crore"
+            return value * MILLION_FACTORS[fact.scale], "million"
     if fact.scale in {"per_share", "per_unit", "percent"}:
         return value, fact.scale
     return None
@@ -99,14 +94,7 @@ def compatibility(current: FactOut, baseline: FactOut) -> str | None:
         return "currency_mismatch"
     if current.period_type != baseline.period_type:
         return "duration_mismatch"
-    # The original offline fixture predates definition metadata. All live
-    # evidence requires explicit matching metric definitions.
-    legacy_fixture = (
-        current.source_mode == baseline.source_mode == "fixture"
-        and current.metric == baseline.metric == "revenue_from_operations"
-        and current.definition is None and baseline.definition is None
-    )
-    if not legacy_fixture and (not current.definition or current.definition != baseline.definition):
+    if not current.definition or current.definition != baseline.definition:
         return "definition_mismatch"
     left, right = normalized(current), normalized(baseline)
     if left is None or right is None or left[1] != right[1]:
@@ -248,14 +236,28 @@ def calculate(row: HistoricalMetric, current: Decimal, baseline: Decimal):
             row.material_change = abs(relative) >= Decimal("5")
 
 
+def matched_period(expected: Period, records: list[CitedFact]) -> Period:
+    candidates = {
+        Period(record.fact.period_start, record.fact.period_end, record.fact.period_type)
+        for record in records
+        if record.fact.period_type == expected.kind
+        and abs((record.fact.period_start - expected.start).days) <= 14
+        and abs((record.fact.period_end - expected.end).days) <= 14
+    }
+    return min(candidates, key=lambda period: (
+        abs((period.end - expected.end).days) + abs((period.start - expected.start).days),
+        period.start, period.end,
+    ), default=expected)
+
+
 def historical_report(
     issuer_id: str, selected: Period, mode: Literal["yoy", "qoq"],
     records: list[CitedFact], cutoff: datetime,
 ) -> HistoricalReport:
     if mode == "qoq" and selected.kind != "quarter":
         raise ValueError("Quarter-over-quarter comparison requires a three-month reporting period.")
-    baseline_period = selected.shift(-12 if mode == "yoy" else -3)
-    trend_periods = [selected.shift(-PERIOD_MONTHS[selected.kind] * step) for step in (3, 2, 1, 0)]
+    baseline_period = matched_period(selected.shift(-12 if mode == "yoy" else -3), records)
+    trend_periods = [matched_period(selected.shift(-PERIOD_MONTHS[selected.kind] * step), records) for step in (3, 2, 1)] + [selected]
     current = current_revision(records, selected)
     rows = []
     active_metrics = {}
@@ -314,13 +316,10 @@ def load_history(
         .join(EvidenceRevision, Fact.revision_id == EvidenceRevision.id)
         .join(Filing, EvidenceRevision.filing_id == Filing.id)
         .where(Filing.issuer_id == issuer_id, EvidenceRevision.source_mode == source_mode,
-               Fact.period_end.in_(ends), Fact.period_type == selected.kind)
+               Fact.period_end.between(min(ends) - timedelta(days=14), selected.end), Fact.period_type == selected.kind)
         .order_by(Fact.id)
     )
-    if source_mode == "live":
-        statement = statement.where(
-            Filing.accepted_at <= cutoff, EvidenceRevision.fetched_at <= cutoff,
-        )
+    statement = statement.where(Filing.accepted_at <= cutoff, EvidenceRevision.fetched_at <= cutoff)
     records = [
         CitedFact(fact_output(fact, revision, filing), revision.reporting_period_end)
         for fact, revision, filing in db.execute(statement)

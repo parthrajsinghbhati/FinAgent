@@ -14,16 +14,16 @@ PUBLISHED = datetime(2026, 10, 28, tzinfo=timezone.utc)
 METRIC = "revenue_from_operations"
 
 
-def source(identifier, period, value, *, metric=METRIC, basis="Ind AS", scale="crore",
+def source(identifier, period, value, *, metric=METRIC, basis="US GAAP", scale="million",
            scope="consolidated", definition="reported_revenue_from_operations", revision=1):
     return CitedFact(
         FactOut(
             id=identifier, metric=metric, period_start=period.start, period_end=period.end,
-            period_type=period.kind, value=str(value), currency="INR", scale=scale, basis=basis,
+            period_type=period.kind, value=str(value), currency="USD", scale=scale, basis=basis,
             scope=scope, row_label=metric, raw_value=str(value), definition=definition,
             locator=f"xbrl:metric;context:{identifier}", source_mode="live",
-            official_url="https://nsearchives.nseindia.in/example", provider="nse", document_url=None,
-            accession=f"NSE-{revision}", exhibit="financials", revision_id=revision,
+            official_url="https://www.sec.gov/Archives/edgar/data/320193/filing.htm", provider="edgar", document_url=None,
+            accession=f"SEC-{revision}", exhibit="financials", revision_id=revision,
             content_hash="a" * 64, accepted_at=PUBLISHED, fetched_at=CUTOFF,
         ),
         SELECTED.end,
@@ -44,7 +44,7 @@ def test_matching_peer_levels_and_growth_use_independent_citations_and_exact_rat
         [source(3, SELECTED, "24752.7", revision=2), source(4, PRIOR, "22698", revision=2)],
     )
     assert Decimal(row.spread) == Decimal("24491.3")
-    assert row.spread_scale == "crore"
+    assert row.spread_scale == "million"
     assert row.primary.yoy_percent == "10.69"
     assert row.primary.source.id == 1 and row.peer.source.id == 3
     assert row.primary.prior_year_source.id == 2 and row.peer.prior_year_source.id == 4
