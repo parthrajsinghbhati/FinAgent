@@ -1,26 +1,24 @@
 # FinAgent Delta
 
-FinAgent Delta is a financial research workspace for Indian equities. Select an NSE-listed company to inspect official filings, compare peers, model DCF assumptions, and simulate historical two-stock risk. Published figures include the inputs, reporting periods and source links needed to reproduce them.
+FinAgent Delta is a U.S. stock research workspace. Search by company name or ticker, open cited SEC financial statements, compare companies, run an editable cash-flow valuation, and see historical stock risk.
 
 [Open the hosted FinAgent workspace](https://fin-agent-kappa.vercel.app/)
 
-The hosted portfolio release uses curated financial fixtures and a Clerk development instance. Company search, historical and peer comparison, evidence investigations and saved reports are available. Live filing intake, market-price valuation and risk calculations can be exercised with the local live-mode workflow.
-
-The public [Open annual statements](https://fin-agent-kappa.vercel.app/annual) view displays real, reusable data from the [PhdSatyam annual-report dataset](https://github.com/PhdSatyam/Phddata), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). FinAgent retains selected line items and up to five usable years per scope, excluding the publisher’s flagged years. The separate fixture and private live workflows continue to use their existing source paths. The open dataset contains no stock or benchmark prices. In a comparison with the project’s 500-company Nifty snapshot, it matched 458 issuers. Of those, 457 had a year with figures in all three statement sections.
-
-The public [DCF and Risk calculators](https://fin-agent-kappa.vercel.app/calculators) accept any NSE ticker. DCF can prefill available annual figures and requires editable growth and discount assumptions. Risk reads daily closing-price CSVs on the user's device and gives download steps for NSE stock and benchmark data. It uses a benchmark only when supplied, and requires at least 20 matching daily returns to calculate beta. Run the calculator regression checks using `node --experimental-strip-types --test web/scripts/test-research-calculators.mjs`.
-
-## What the project does
-
 | Workspace | What it shows |
 |---|---|
-| Historical and peer | Period-matched growth, absolute differences, peer spreads and cited statement values |
-| Financials | Income, balance sheet and cash-flow summaries with reproducible ratios |
-| Valuation and DCF | Dated NSE multiples, editable CAPM and WACC assumptions, and a five-year cash-flow sensitivity grid |
-| Risk | A Nifty 50 price benchmark, volatility, beta, drawdown, Sharpe ratio and editable two-stock weights |
-| Investigations | Private saved reports, original evidence, CSV export and a checkpointed LangGraph workflow |
+| Financials | Selected USD income, balance-sheet, and cash-flow figures from 10-K and 10-Q filings, with sourced ratios |
+| Peer comparison | Annual figures and ratios for two issuers with comparable fiscal year ends |
+| DCF | An automatically populated five-year equity cash-flow scenario for eligible issuers, with editable assumptions and a sensitivity table |
+| Risk | Automatically fetched daily closes, split-adjusted price returns, volatility, drawdown, and beta against SPY |
+| Legacy research | Existing India filings, LangGraph investigations, and private saved reports |
 
-## Verified results
+U.S. search uses a snapshot of the [SEC exchange catalog](https://www.sec.gov/files/company_tickers_exchange.json). Selecting a company fetches its public [SEC Company Facts and Submissions data](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) on the server. The details depend on the issuer’s filing coverage and standardized USD facts. The DCF uses the latest annual operating cash flow less capital spending as a proxy for equity cash flow, with editable scenario rates. It needs positive starting cash flow and excludes financial-sector issuers.
+
+Risk uses the public [post-no-preference/stocks dataset on DoltHub](https://www.dolthub.com/repositories/post-no-preference/stocks), published under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). FinAgent adjusts prices for splits and shares the resulting market data and risk calculations under the same license. A scheduled GitHub Actions workflow downloads the source dataset and publishes a rolling one-year feed as release assets. The Risk view automatically fetches the relevant assets. Historical price returns exclude dividends. Beta uses matched daily return intervals with SPY and is unavailable when the histories are insufficient.
+
+[Legacy India research](https://fin-agent-kappa.vercel.app/india) retains the existing LangGraph, RAG, and Jev investigation workflow. [Its open annual statements](https://fin-agent-kappa.vercel.app/india/annual) use the [PhdSatyam annual-report dataset](https://github.com/PhdSatyam/Phddata) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Legacy India evaluation results
 
 | Check | Result |
 |---|---|
@@ -40,6 +38,8 @@ See the [full architecture](docs/02-architecture-and-diagrams.md) for the eviden
 ## Hosted release
 
 Vercel serves the Next.js frontend. Render runs FastAPI and the queue worker in the same free web service. Neon stores evidence, private reports and LangGraph checkpoints. Vercel and Render build from `main`, and Render redeploys when backend files change.
+
+The U.S. data workspace runs on Vercel. Set `SEC_USER_AGENT` there to override the project’s existing SEC contact. The existing Render and Neon services handle saved reports and legacy investigations.
 
 The Docker startup command is `python -m finagent.hosted`. It applies migrations, seeds fixtures or initializes an empty live catalog, then starts the API and worker. `python -m finagent.hosted_fixture` remains compatible with the existing deployment. Use `/ready` to check the data mode and the worker queue. The free service can sleep after inactivity, so the first request may be slower.
 

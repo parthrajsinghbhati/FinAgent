@@ -1,0 +1,49 @@
+name: Refresh U.S. market data
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "18 12 * * 1-6"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/us-market-data.yml"
+      - "web/scripts/build-us-market.mjs"
+      - "web/lib/us-market.ts"
+      - "web/data/sec-listed-companies.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: us-market-data
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch current Dolt data
+        run: |
+          curl --fail --show-error --silent --location --retry 2 \
+            https://github.com/dolthub/dolt/releases/download/v2.9.1/dolt-linux-amd64.tar.gz \
+            -o "$RUNNER_TEMP/dolt.tar.gz"
+          tar -xzf "$RUNNER_TEMP/dolt.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/dolt-linux-amd64/bin/dolt" clone --depth 1 \
+            https://doltremoteapi.dolthub.com/post-no-preference/stocks "$RUNNER_TEMP/stocks"
+          echo "$RUNNER_TEMP/dolt-linux-amd64/bin" >> "$GITHUB_PATH"
+      - name: Build split-adjusted price histories
+        run: node --experimental-strip-types web/scripts/build-us-market.mjs "$RUNNER_TEMP/stocks" "$RUNNER_TEMP/market"
+      - name: Publish market feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view us-market-data >/dev/null 2>&1; then
+            gh release create us-market-data --prerelease --title "U.S. historical price feed" \
+              --notes "Rolling split-adjusted closing-price snapshots from post-no-preference/stocks on DoltHub. Data and adaptations are shared under CC BY-SA 4.0."
+          fi
+          gh release upload us-market-data "$RUNNER_TEMP"/market/market-*.json --clobber

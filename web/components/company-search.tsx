@@ -87,7 +87,7 @@ export function CompanySearch({ initialQuery, initialResults, peerContext }: {
     setActiveIndex(-1);
     router.push(peerContext
       ? `${peerContext.baseUrl}&peer=${encodeURIComponent(company.id)}`
-      : `/?q=${encodeURIComponent(company.nse_symbol)}&issuer=${encodeURIComponent(company.id)}`);
+      : `/india?q=${encodeURIComponent(company.nse_symbol)}&issuer=${encodeURIComponent(company.id)}`);
   }
 
   function handleChange(value: string) {
@@ -117,7 +117,7 @@ export function CompanySearch({ initialQuery, initialResults, peerContext }: {
     }
     setOpen(false);
     setActiveIndex(-1);
-    router.push(`/?q=${encodeURIComponent(currentQuery)}`);
+    router.push(`/india?q=${encodeURIComponent(currentQuery)}`);
   }
 
   function keyDown(event: KeyboardEvent<HTMLInputElement>) {

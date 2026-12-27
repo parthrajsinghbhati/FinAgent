@@ -4,6 +4,16 @@
 
 **Updated** 23 December 2026
 
+## U.S. stock workspace
+
+The public home page supports U.S.-listed company search by ticker and name. Opening a company automatically loads available USD financial figures and ratios from SEC 10-K and 10-Q filings. Each period links to its filing and identifies fiscal year-to-date cash flows where applicable.
+
+Users can compare annual results for two issuers, see an automatically populated DCF with editable rates when the latest annual filing supports the model, and view historical price risk from automatically fetched data. Risk displays annualized volatility, maximum drawdown, price return, and beta against SPY when coverage is sufficient. The app shows data gaps and the dates of the market series.
+
+## Legacy India research requirements
+
+The following requirements describe the India workspace and its saved LangGraph investigations.
+
 FinAgent Delta is an Indian equities earnings workspace. Enter a company name and the app fetches its official disclosures automatically. See where revenue, profit and margins moved, compare them with past quarters or a peer, and open the source behind any result.
 
 ## Investment research expansion

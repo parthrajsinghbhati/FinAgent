@@ -73,7 +73,7 @@ export function PeerComparison({ primary, selectedPeriod, query, report, error, 
   error: boolean;
   loading?: boolean;
 }) {
-  const root = `/?q=${encodeURIComponent(query)}&issuer=${encodeURIComponent(primary.id)}`;
+  const root = `/india?q=${encodeURIComponent(query)}&issuer=${encodeURIComponent(primary.id)}`;
   const baseUrl = `${root}&quarter=${selectedPeriod.period_end}&start=${selectedPeriod.period_start}&view=peer`;
 
   return (

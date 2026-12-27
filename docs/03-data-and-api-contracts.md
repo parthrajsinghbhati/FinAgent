@@ -1,5 +1,13 @@
 # FinAgent Delta data and API contracts
 
+## U.S. data contracts
+
+The public workspace maps exchange-listed tickers to SEC CIKs. It uses Company Facts and Submissions to pick USD observations from a single accession per fiscal period. Quarterly income facts use the quarter, balance sheets use period-end instants, and cash flows match the filing’s fiscal year-to-date operating cash-flow period. Standard observations without a matching tag, accession, or currency are left blank.
+
+The daily market snapshot is partitioned by the ticker’s first character. Each file identifies its Dolt revision and license, stores a shared array of trading dates, and maps each ticker to aligned split-adjusted closing prices. A null price means the stock had no observation on that date. Price return excludes cash dividends, and stock/SPY beta pairs identical dated intervals.
+
+## Legacy investigation data contracts
+
 One comparison request identifies a primary issuer, a reporting period, and a mode. Historical mode chooses a baseline and a trend window. Peer mode selects one additional issuer for the same reporting dates. Every result row references immutable evidence.
 
 ## Comparison data model

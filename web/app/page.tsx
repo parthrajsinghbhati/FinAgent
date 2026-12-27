@@ -1,341 +1,238 @@
 import Link from "next/link";
-import { Suspense, type ComponentProps } from "react";
-import { auth } from "@clerk/nextjs/server";
-import { clerkConfigured } from "@/lib/clerk-config";
-import { ArrowUpRight, Building2, ChartNoAxesCombined } from "lucide-react";
-import { CompanySearch, type Issuer } from "@/components/company-search";
-import { HistoricalComparison } from "@/components/historical-comparison";
-import { PeerComparison } from "@/components/peer-comparison";
+import { Suspense } from "react";
+import { Building2, ChartNoAxesCombined } from "lucide-react";
+import { redirect } from "next/navigation";
 import { AccountMenu } from "@/components/account-menu";
-import { ComparableValuation, type ComparableReport } from "@/components/comparable-valuation";
-import { RiskPortfolio, type RiskInputs, type RiskReport } from "@/components/risk-portfolio";
-import { IntrinsicValuation, dcfFields, type DcfOverrides, type DcfReport } from "@/components/intrinsic-valuation";
-import { FinancialFundamentals, type FundamentalsReport } from "@/components/financial-fundamentals";
-import { AgentInvestigation } from "@/components/agent-investigation";
-import { type FinancialFact, type HistoricalReport, type PeerReport, formatValue, gapLabel, metricLabel } from "@/lib/financial-history";
+import { RiskChart } from "@/components/risk-chart";
+import { UsCompanySearch } from "@/components/us-company-search";
+import { UsDcf } from "@/components/us-dcf";
+import { calculateRisk } from "@/lib/research-calculators";
+import { financialRatios, statementFields, type Field, type FilingPeriod } from "@/lib/sec-financials";
+import { companyByTicker, searchCompanies, type UsCompany } from "@/lib/us-catalog";
+import { getFinancials, getMarketPrices } from "@/lib/us-data";
+import { benchmarkTicker, marketLicense, marketSource } from "@/lib/us-market";
 
-export const dynamic = "force-dynamic";
+const views = [["financials", "Financials"], ["peer", "Peer comparison"], ["dcf", "DCF"], ["risk", "Risk"]] as const;
+type Params = Record<string, string | string[] | undefined>;
+const text = (value: Params[string]) => typeof value === "string" ? value.trim().slice(0, 100) : "";
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const display = (field: Field, value?: number) => value === undefined ? "—" : field === "shares"
+  ? `${number.format(value / 1e6)}M` : field === "dilutedEps" ? currency.format(value) : number.format(value / 1e6);
+const companyUrl = (symbol: string, view = "financials") => `/?${new URLSearchParams({ symbol, view })}`;
 
-type Quarter = { period_start: string; period_end: string; source_mode: string; period_type: string };
-type CatalogSummary = { count: number; checked_at: string | null; data_mode: "fixture" | "live" };
-
-const api = process.env.FINAGENT_API_URL ?? "http://127.0.0.1:8000";
-
-const apiReadTimeout = api.startsWith("https://") ? 90_000 : 5_000;
-
-async function request(path: string, timeout = apiReadTimeout) {
-  const response = await fetch(`${api}${path}`, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
-  if (!response.ok) throw new Error("API unavailable");
-  return response;
+function FilingLink({ period }: { period: FilingPeriod }) {
+  return <a href={period.source} className="text-primary hover:underline">{period.kind === "Annual" ? "10-K" : "10-Q"} · {period.end}</a>;
 }
 
-async function get<T>(path: string): Promise<T> {
-  return (await request(path)).json();
+function Statements({ periods, company, period }: { periods: FilingPeriod[]; company: UsCompany; period: FilingPeriod }) {
+  return <section className="space-y-5">
+    <form action="/" className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="symbol" value={company.ticker} />
+      <label htmlFor="reporting-period" className="text-sm font-medium">Reporting period</label>
+      <select name="period" id="reporting-period" defaultValue={period.end} className="rounded-md border border-border bg-background px-3 py-1.5 text-sm">
+        {periods.map(item => <option key={item.end} value={item.end}>{item.kind} · {item.end}</option>)}
+      </select>
+      <button className="rounded-md border border-border px-3 py-1.5 text-sm font-medium">View period</button>
+    </form>
+    <p className="text-sm text-muted-foreground"><FilingLink period={period} /> · Filed {period.filed} · USD millions unless stated</p>
+    <section>
+      <h2 className="mb-2 text-lg font-semibold">Financial ratios</h2>
+      <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        {financialRatios(period).map(({ label, value, unit, formula }) => <div key={label} className="rounded-lg border border-border bg-muted p-3">
+          <dt className="text-sm font-medium">{label}</dt><dd className="text-xl font-semibold">{value === undefined ? "—" : `${number.format(value)}${unit}`}</dd>
+          <dd className="text-xs text-muted-foreground">{formula}</dd>
+        </div>)}
+      </dl>
+    </section>
+    <div className="grid gap-4 lg:grid-cols-3">
+      {Object.entries(statementFields).map(([section, fields]) => <section key={section} className="rounded-lg border border-border">
+        <h2 className="bg-muted px-3 py-2 font-semibold">{section}</h2>
+        {section === "Cash-flow statement" && period.cashFlowStart && <p className="px-3 pt-2 text-xs text-muted-foreground">
+          {period.kind === "Quarterly" ? "Fiscal year to date" : "Fiscal year"} · {period.cashFlowStart} to {period.end}
+        </p>}
+        <dl className="divide-y divide-border px-3 text-sm">
+          {Object.entries(fields).map(([field, label]) => <div key={field} className="flex justify-between gap-2 py-2">
+            <dt>{label}{field === "shares" && period.sharesDate && period.sharesDate !== period.end ? ` (${period.sharesDate})` : ""}</dt>
+            <dd className="shrink-0 tabular-nums">{display(field as Field, period.values[field as Field])}</dd>
+          </div>)}
+        </dl>
+      </section>)}
+    </div>
+    <p className="text-xs text-muted-foreground">Selected USD facts from standardized SEC tags. A dash means the matching figure is unavailable.</p>
+  </section>;
 }
 
-async function PeerWorkspace({ path, ...props }: ComponentProps<typeof PeerComparison> & { path: string }) {
+async function FinancialWorkspace({ company, date, dcf }: { company: UsCompany; date: string; dcf?: boolean }) {
   try {
-    const report = await (await request(path, 180_000)).json() as PeerReport;
-    return <PeerComparison {...props} report={report} />;
-  } catch {
-    return <PeerComparison {...props} error />;
+    const report = await getFinancials(company.cik);
+    const { periods } = report;
+    if (!periods.length) return <p role="status">No eligible USD financial statement was found in SEC 10-K or 10-Q filings for {company.ticker}.</p>;
+    if (!dcf) return <Statements company={company} periods={periods} period={periods.find(item => item.end === date) ?? periods[0]} />;
+    const annual = periods.find(item => item.kind === "Annual");
+    if (!annual) return <p role="status">An annual SEC filing is needed to build the DCF.</p>;
+    if (report.financialSector) return <p role="status">This issuer needs a sector-specific valuation model. Its SEC statements and available ratios are in Financials.</p>;
+    const { operatingCash, capex, shares } = annual.values;
+    if (operatingCash === undefined || capex === undefined || capex < 0) return <p role="status">The latest annual filing lacks the matching operating cash flow or capital expenditure required for this model. <FilingLink period={annual} /></p>;
+    const base = operatingCash - capex;
+    if (base <= 0) return <p role="status">Annual operating cash flow less capital spending was {currency.format(base / 1e6)} million. This growth model requires positive starting cash flow. <FilingLink period={annual} /></p>;
+    return <UsDcf base={base} shares={shares && shares > 0 ? shares : undefined} source={annual.source} end={annual.end} />;
+  } catch (error) {
+    console.error("Financials request failed", company.ticker, error);
+    return <p role="status">SEC financial statements are temporarily unavailable. Try again in a few minutes.</p>;
   }
 }
 
-async function FinancialsWorkspace({ path, peerPath }: { path: string; peerPath?: string }) {
-  const [primary, peer] = await Promise.allSettled([
-    get<FundamentalsReport>(path),
-    peerPath ? get<FundamentalsReport>(peerPath) : Promise.resolve(undefined),
-  ]);
-  return <FinancialFundamentals report={primary.status === "fulfilled" ? primary.value : undefined}
-    peer={peer.status === "fulfilled" ? peer.value : undefined}
-    error={primary.status === "rejected"} peerError={peer.status === "rejected"} />;
-}
-
-async function DcfWorkspace({ path, riskEndUrl, ...props }: Omit<ComponentProps<typeof IntrinsicValuation>, "report" | "error"> & {
-  path: string;
-  riskEndUrl: URLSearchParams;
-}) {
-  let report: DcfReport | undefined;
-  let error: string | undefined;
+async function PeerWorkspace({ company, peer }: { company: UsCompany; peer?: UsCompany }) {
+  if (!peer) return null;
   try {
-    const response = await fetch(`${api}${path}`, { cache: "no-store", signal: AbortSignal.timeout(120_000) });
-    if (response.ok) report = await response.json();
-    else if (response.status === 422) {
-      const failure = await response.json();
-      error = typeof failure.detail === "string" ? failure.detail : "Check the assumption ranges and historical price date.";
-    } else throw new Error("DCF unavailable");
-  } catch {
-    error = "The DCF scenario is temporarily unavailable.";
+    const [left, right] = await Promise.all([getFinancials(company.cik), getFinancials(peer.cik)]);
+    const a = left.periods.find(item => item.kind === "Annual");
+    const b = a && right.periods.find(item => item.kind === "Annual" &&
+      Math.abs(Date.parse(item.end) - Date.parse(a.end)) <= 100 * 86_400_000);
+    if (!a || !b) return <p role="status">These companies have no comparable annual SEC periods within 100 days of each other.</p>;
+    return <div className="overflow-x-auto rounded-lg border border-border">
+      <table className="w-full min-w-max text-right text-sm">
+        <caption className="px-3 py-2 text-left font-medium">Annual financial comparison · USD millions unless stated</caption>
+        <thead className="bg-muted"><tr><th className="p-3 text-left" scope="col">Measure</th>
+          <th className="p-3" scope="col">{company.ticker}<br /><FilingLink period={a} /></th>
+          <th className="p-3" scope="col">{peer.ticker}<br /><FilingLink period={b} /></th>
+        </tr></thead>
+        <tbody>{(["revenue", "operatingIncome", "netIncome", "operatingCash", "capex"] as const).map(field =>
+          <tr key={field} className="border-t border-border">
+            <th className="p-3 text-left font-medium" scope="row">{Object.assign({}, ...Object.values(statementFields))[field]}</th>
+            <td className="p-3 tabular-nums">{display(field, a.values[field])}</td>
+            <td className="p-3 tabular-nums">{display(field, b.values[field])}</td>
+          </tr>)}
+          {financialRatios(a).map(({ label, value, unit }, index) => {
+            const other = financialRatios(b)[index].value;
+            return <tr key={label} className="border-t border-border"><th scope="row" className="p-3 text-left font-medium">{label}</th>
+              <td className="p-3">{value === undefined ? "—" : `${number.format(value)}${unit}`}</td>
+              <td className="p-3">{other === undefined ? "—" : `${number.format(other)}${unit}`}</td></tr>;
+          })}
+        </tbody>
+      </table>
+    </div>;
+  } catch (error) {
+    console.error("SEC peer request failed", company.ticker, peer.ticker, error);
+    return <p role="status">The SEC comparison is temporarily unavailable.</p>;
   }
-  const riskQuery = new URLSearchParams(riskEndUrl);
-  if (report?.price_date) riskQuery.set("risk_end", report.price_date);
-  return <IntrinsicValuation {...props} report={report} error={error} riskUrl={`${props.riskUrl}${riskQuery.size ? `&${riskQuery}` : ""}`} />;
 }
 
-async function RiskWorkspace({ parameters, ...props }: Omit<ComponentProps<typeof RiskPortfolio>, "report" | "error"> & {
-  parameters: URLSearchParams;
-}) {
-  let report: RiskReport | undefined;
-  let error: string | undefined;
-  try {
-    const response = await fetch(`${api}/v1/issuers/${props.issuer.id}/risk?${parameters}`, { cache: "no-store", signal: AbortSignal.timeout(240000) });
-    if (response.ok) report = await response.json();
-    else if (response.status === 422) {
-      const failure = await response.json();
-      error = typeof failure.detail === "string" ? failure.detail : "Check the date, window, and scenario inputs.";
-    } else throw new Error("Market risk unavailable");
-  } catch {
-    error = "The market risk report is temporarily unavailable.";
-  }
-  return <RiskPortfolio {...props} report={report} error={error} />;
+function MarketAttribution() {
+  return <p className="text-xs text-muted-foreground">Price data by <a href={marketSource} className="text-primary hover:underline">post-no-preference on DoltHub</a> under <a href={marketLicense} className="text-primary hover:underline">CC BY-SA 4.0</a>. FinAgent adjusts closes for splits and calculates the displayed results, shared under the same license. Returns exclude dividends.</p>;
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[]; issuer?: string | string[]; quarter?: string | string[]; start?: string | string[]; baseline?: string | string[]; view?: string | string[]; peer?: string | string[]; price_date?: string | string[] } & Partial<Record<keyof DcfOverrides | keyof RiskInputs, string | string[]>>> }) {
-  const { q = "", issuer, quarter, start, baseline, view, peer, price_date, risk_end, risk_days, risk_weight, risk_rate, ...assumptions } = await searchParams;
-  const dcfOverrides: DcfOverrides = {};
-  for (const { key } of dcfFields) {
-    const entry = assumptions[key];
-    if (typeof entry === "string" && entry.length <= 16 && entry !== "") dcfOverrides[key] = entry;
-  }
-  const peerView = view === "peer";
-  const fundamentalsView = view === "fundamentals" || !view;
-  const valuationView = view === "valuation";
-  const dcfView = view === "dcf";
-  const riskView = view === "risk";
-  const historicalView = !peerView && !fundamentalsView && !valuationView && !dcfView && !riskView;
-  const dcfQuery = new URLSearchParams(dcfOverrides).toString();
-  const dcfLinkParams = dcfQuery ? `&${dcfQuery}` : "";
-  const priceDate = typeof price_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(price_date) ? price_date : undefined;
-  const peerId = typeof peer === "string" && /^issuer_[a-z0-9_]+$/.test(peer) ? peer : undefined;
-  const parameters = new URLSearchParams();
-  const riskInputs: RiskInputs = {};
-  const riskFields = [["risk_end", risk_end, "end"], ["risk_days", risk_days, "days"],
-    ["risk_weight", risk_weight, "weight"], ["risk_rate", risk_rate, "rate"]] as const;
-  for (const [key, value, apiName] of riskFields) {
-    if (typeof value !== "string" || !value || value.length > 16) continue;
-    parameters.set(apiName, value);
-    riskInputs[key] = value;
-  }
-  if (peerId) parameters.set("peer_issuer_id", peerId);
-  const query = (typeof q === "string" ? q : q[0] ?? "").slice(0, 100);
-  let companies: Issuer[] = [];
-  let quarters: Quarter[] = [];
-  let selected: Issuer | undefined;
-  let error = false;
-  let catalog: CatalogSummary | undefined;
-  let facts: FinancialFact[] = [];
-  let history: HistoricalReport | undefined;
-  let historyError = false;
-  let comparableReport: ComparableReport | undefined;
-  let valuationError = false;
-  let intakeStatus = "";
-  let intakeMessage = "";
-  let checkedAt = "";
-  let selectedQuarter: Quarter | undefined;
+async function RiskWorkspace({ company }: { company: UsCompany }) {
+  const date = new Date();
+  const today = date.toISOString().slice(0, 10);
+  date.setUTCDate(date.getUTCDate() - 365);
+  const since = date.toISOString().slice(0, 10);
   try {
-    const selectedIssuer = typeof issuer === "string" && /^issuer_[a-z0-9_]+$/.test(issuer)
-      ? get<Issuer>(`/v1/issuers/${issuer}`).catch(() => undefined) : Promise.resolve(undefined);
-    [companies, catalog, selected] = await Promise.all([
-      get<Issuer[]>(`/v1/issuers?q=${encodeURIComponent(query)}&limit=${query ? 50 : 12}`),
-      get<CatalogSummary>("/v1/catalog"),
-      selectedIssuer,
+    const [stock, benchmark] = await Promise.allSettled([
+      getMarketPrices(company.ticker, since), getMarketPrices(benchmarkTicker, since),
     ]);
-    selected ??= companies.find((company) => company.id === issuer);
-    if (selected) {
-      const response = await request(`/v1/issuers/${selected.id}/periods`, 90000);
-      quarters = await response.json();
-      intakeStatus = response.headers.get("x-intake-status") ?? "";
-      intakeMessage = response.headers.get("x-intake-message") ?? "";
-      checkedAt = response.headers.get("x-intake-checked-at") ?? "";
-      selectedQuarter = quarter
-        ? quarters.find((item) => item.period_end === quarter && (!start || item.period_start === start))
-        : quarters[0];
-      if (selectedQuarter) {
-        const periodPath = `/v1/issuers/${selected.id}/periods/${selectedQuarter.period_end}`;
-        const parameters = `period_start=${selectedQuarter.period_start}`;
-        const mode = baseline === "qoq" && selectedQuarter.period_type === "quarter" ? "qoq" : "yoy";
-        if (historicalView) {
-          try {
-            const historical = await (await request(`${periodPath}/historical?${parameters}&baseline=${mode}`, 90_000)).json() as HistoricalReport;
-            history = historical;
-            facts = historical.rows.map((row) => row.current);
-          } catch {
-            historyError = true;
-            facts = await get<FinancialFact[]>(`${periodPath}/facts?${parameters}`);
-          }
-        }
-        if (valuationView) {
-          try {
-            const params = new URLSearchParams({ period_start: selectedQuarter.period_start });
-            if (peerId && peerId !== selected.id) params.set("peer_issuer_id", peerId);
-            if (priceDate) params.set("price_date", priceDate);
-            comparableReport = await (await request(`${periodPath}/valuation?${params}`, 120_000)).json();
-          } catch {
-            valuationError = true;
-          }
-        }
-      }
-    }
-  } catch {
-    error = true;
+    if (stock.status === "rejected") throw stock.reason;
+    const points = stock.value.filter(point => point.date <= today);
+    if (points.length < 21) return <><p role="status">The price feed has fewer than 21 daily closes for {company.ticker} in the last year.</p><MarketAttribution /></>;
+    const proxy = benchmark.status === "fulfilled" ? benchmark.value.filter(point => point.date <= today) : undefined;
+    const risk = calculateRisk(points, proxy);
+    const benchmarkByDate = new Map(proxy?.map(point => [point.date, point.price]));
+    const normalizedStart = benchmarkByDate.get(risk.start);
+    const chart = risk.path.map(point => {
+      const price = benchmarkByDate.get(point.date);
+      return { ...point, benchmark: normalizedStart && price ? price / normalizedStart * 100 : undefined };
+    });
+    return <section className="space-y-4">
+      <div><h2 className="text-xl font-semibold">Historical stock risk</h2>
+        <p className="text-sm text-muted-foreground">{risk.start} to {risk.end} · {risk.returns} daily price changes · SPY benchmark</p>
+        {Date.parse(today) - Date.parse(risk.end) > 10 * 86_400_000 && <p role="status" className="text-sm">The latest available price is more than 10 days old.</p>}
+      </div>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          ["Price return", `${number.format(risk.periodReturn)}%`],
+          ["Annualized volatility", risk.volatility === null ? "—" : `${number.format(risk.volatility)}%`],
+          ["Maximum drawdown", `${number.format(risk.drawdown)}%`],
+          ["Beta vs. SPY", risk.beta === null ? "—" : number.format(risk.beta)],
+        ].map(([label, value]) => <div key={label} className="rounded-lg border border-border bg-muted p-3">
+          <dt className="text-sm font-medium">{label}</dt><dd className="text-xl font-semibold">{value}</dd>
+        </div>)}
+      </dl>
+      {risk.beta === null && <p role="status" className="text-sm">Beta needs at least 20 matching stock and SPY returns with nonzero benchmark variation.</p>}
+      <RiskChart points={chart} series={[{ key: "primary", label: company.ticker },
+        ...(normalizedStart ? [{ key: "benchmark", label: benchmarkTicker } as const] : [])]} />
+      <MarketAttribution />
+    </section>;
+  } catch (error) {
+    console.error("Price history request failed", company.ticker, error);
+    return <><p role="status">Historical prices are temporarily unavailable. Try again in a few minutes.</p><MarketAttribution /></>;
   }
+}
 
-  const rootUrl = selected ? `?q=${encodeURIComponent(query)}&issuer=${selected.id}` : "";
-  const periodEnd = selectedQuarter?.period_end ?? (typeof quarter === "string" && /^\d{4}-\d{2}-\d{2}$/.test(quarter) ? quarter : undefined);
-  const periodStart = selectedQuarter?.period_start ?? (typeof start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : undefined);
-  const periodUrl = `${rootUrl}${periodEnd ? `&quarter=${periodEnd}` : ""}${periodStart ? `&start=${periodStart}` : ""}`;
-  const selectedUrl = `${periodUrl}&baseline=${baseline === "qoq" && selectedQuarter?.period_type === "quarter" ? "qoq" : "yoy"}${peerId ? `&peer=${encodeURIComponent(peerId)}` : ""}${priceDate ? `&price_date=${priceDate}` : ""}`;
-  const riskSearch = new URLSearchParams(riskInputs);
-  const riskPath = `${periodUrl}&view=risk`;
-  const riskUrl = `${riskPath}${riskSearch.size ? `&${riskSearch}` : ""}`;
-  const datedRiskSearch = new URLSearchParams(riskSearch);
-  if (peerId) datedRiskSearch.set("peer", peerId);
-  const selectedPath = `/v1/issuers/${selected?.id}/periods/${selectedQuarter?.period_end}`;
-  const selectedPeer = selected && peerId !== selected.id ? peerId : undefined;
-  const comparisonParams = new URLSearchParams(selectedQuarter ? { period_start: selectedQuarter.period_start } : {});
-  if (selectedPeer) comparisonParams.set("peer_issuer_id", selectedPeer);
-  const dcfParams = new URLSearchParams(comparisonParams);
-  if (priceDate) dcfParams.set("price_date", priceDate);
-  for (const [key, value] of Object.entries(dcfOverrides)) dcfParams.set(key, value);
+export default async function Home({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
+  if (text(params.issuer).startsWith("issuer_")) {
+    const legacy = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (typeof value === "string") legacy.set(key, value);
+    redirect(`/india?${legacy}`);
+  }
+  const query = text(params.q);
+  const symbol = text(params.symbol).toUpperCase();
+  const results = searchCompanies(query);
+  const company = companyByTicker(symbol || query.toUpperCase());
+  const view = views.find(([key]) => key === params.view)?.[0] ?? "financials";
+  const peerQuery = text(params.peerQuery);
+  const suggestedPeers = peerQuery ? searchCompanies(peerQuery).filter(item => item.ticker !== company?.ticker) : [];
+  const selectedPeer = companyByTicker(text(params.peer).toUpperCase()) ?? (suggestedPeers.length === 1 ? suggestedPeers[0] : undefined);
+  const peer = selectedPeer?.cik === company?.cik ? undefined : selectedPeer;
 
-  const signedIn = clerkConfigured() && Boolean((await auth()).userId);
-
-  return (
-    <>
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 py-5">
-          <Link href="/" aria-label="FinAgent Delta home" className="inline-flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-primary">
-            <span className="grid size-9 place-items-center rounded-lg bg-primary text-white"><ChartNoAxesCombined size={20} aria-hidden="true" /></span>
-            <span className="text-lg font-semibold tracking-tight">FinAgent <span className="text-primary">Delta</span></span>
-          </Link>
-          <AccountMenu />
-        </div>
-      </header>
-      <main className="mx-auto max-w-5xl px-6 py-14">
-        <h1 className="text-3xl font-semibold tracking-tight">Companies</h1>
-        <p className="mt-2 text-muted-foreground">{catalog?.checked_at ? `Search ${catalog.count} NSE companies by name or symbol.` : "Search Indian equities by company name or NSE symbol."}</p>
-        {catalog?.data_mode === "fixture" && <p className="mt-1 text-sm text-muted-foreground">For real company figures, <Link href="/annual" className="font-medium text-primary hover:underline">browse open annual statements</Link>. The investigation workspace uses sample filings.</p>}
-        <Link href="/calculators" className="mt-2 inline-block text-sm font-medium text-primary hover:underline">Open DCF and Risk calculators</Link>
-        <CompanySearch key={query} initialQuery={query} initialResults={companies} />
-        {error && <p role="alert" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">The data service is unavailable. Please try again.</p>}
-        {selected && (
-          <section className="mt-8 rounded-xl border border-border bg-card p-6">
-            <h2 className="text-xl font-semibold">{selected.name}</h2>
-            {catalog?.data_mode === "fixture" && <Link href={`/annual?symbol=${encodeURIComponent(selected.nse_symbol)}`} className="mt-2 inline-block text-sm font-medium text-primary hover:underline">Open annual statements for {selected.nse_symbol}</Link>}
-            <div className="mt-2 text-sm text-muted-foreground">
-              {(intakeStatus === "ok" || intakeStatus === "partial") && "Official filing results"}
-              {intakeStatus === "fixture" && "Development fixture"}
-              {intakeStatus === "unsupported" && "Financial data integration for this company is pending."}
-              {checkedAt && <> · Checked {new Date(checkedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</>}
-            </div>
-            {(intakeStatus === "unavailable" || intakeStatus === "partial") && (
-              <p role="status" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                {intakeStatus === "partial" ? "Showing verified available periods. " : quarters.length ? "Showing previously verified results. " : "No verified live results available. "}{intakeMessage}
-              </p>
-            )}
-            {signedIn && (selectedQuarter || (!quarter && catalog?.data_mode === "live" && selected.live_data_available)) ? (
-              <AgentInvestigation
-                key={`${selected.id}:${selectedQuarter?.period_start}:${selectedQuarter?.period_end}:${peerView ? selectedPeer : baseline ?? "yoy"}`}
-                primaryIssuerId={selected.id} peerIssuerId={peerView ? selectedPeer : undefined}
-                period={selectedQuarter} baseline={baseline === "qoq" && selectedQuarter?.period_type === "quarter" ? "qoq" : "yoy"}
-              />
-            ) : (
-              <section className="mt-6 border-t border-border pt-5" aria-labelledby="ask-company-heading">
-                <h3 id="ask-company-heading" className="text-lg font-semibold">Ask FinAgent</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{!selectedQuarter && (catalog?.data_mode !== "live" || !selected.live_data_available || quarter)
-                  ? "Choose an indexed reporting period to ask a question about this company."
-                  : clerkConfigured() ? "Sign in to ask a question and save the cited report." : "Configure Clerk to ask a question and save the cited report."}</p>
-              </section>
-            )}
-            <nav aria-label="Company analysis" className="mt-7 flex flex-wrap gap-2 border-b border-border">
-              <Link prefetch={false} href={`${selectedUrl}&view=historical`} aria-current={historicalView ? "page" : undefined}
-                className={`border-b-2 px-4 py-3 text-sm font-semibold ${historicalView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Historical</Link>
-              <Link prefetch={false} href={`${selectedUrl}&view=peer`} aria-current={peerView ? "page" : undefined}
-                className={`border-b-2 px-4 py-3 text-sm font-semibold ${peerView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Peer</Link>
-              <Link prefetch={false} href={`${selectedUrl}&view=fundamentals`} aria-current={fundamentalsView ? "page" : undefined}
-                className={`border-b-2 px-4 py-3 text-sm font-semibold ${fundamentalsView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Financials</Link>
-              <Link prefetch={false} href={`${selectedUrl}&view=valuation`} aria-current={valuationView ? "page" : undefined}
-                className={`border-b-2 px-4 py-3 text-sm font-semibold ${valuationView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Valuation</Link>
-              <Link prefetch={false} href={`${selectedUrl}&view=dcf${dcfLinkParams}`} aria-current={dcfView ? "page" : undefined}
-                className={`border-b-2 px-4 py-3 text-sm font-semibold ${dcfView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>DCF</Link>
-              <Link prefetch={false} href={`${riskUrl}${peerId ? `&peer=${encodeURIComponent(peerId)}` : ""}`} aria-current={riskView ? "page" : undefined}
-                className={`border-b-2 px-4 py-3 text-sm font-semibold ${riskView ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>Risk</Link>
-            </nav>
-            {catalog?.data_mode === "fixture" && (riskView || dcfView) && <Link
-              href={`/calculators?symbol=${encodeURIComponent(selected.nse_symbol)}&view=${riskView ? "risk" : "dcf"}`}
-              className="mt-4 inline-block text-sm font-medium text-primary hover:underline">
-              {riskView ? "Calculate risk from your CSV" : "Run a DCF with annual figures and your assumptions"}
-            </Link>}
-            {riskView && (
-              <Suspense key={`${riskUrl}&peer=${peerId ?? ""}`} fallback={<p role="status" className="mt-6 text-sm text-muted-foreground">Loading historical stock and index archives. The first request for a window may take longer.</p>}>
-                <RiskWorkspace parameters={parameters} issuer={selected} query={query} peerId={peerId}
-                  baseUrl={riskUrl} inputs={riskInputs} period={periodEnd} periodStart={periodStart} />
-              </Suspense>
-            )}
-            {!riskView && <>
-            <h3 className="mt-6 text-sm font-medium text-muted-foreground">Indexed reporting periods</h3>
-            {quarters.length ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {quarters.map((item) => (
-                  <Link prefetch={false} key={`${item.period_start}-${item.period_end}`}
-                    href={`?q=${encodeURIComponent(query)}&issuer=${selected.id}&quarter=${item.period_end}&start=${item.period_start}&baseline=${baseline === "qoq" && item.period_type === "quarter" ? "qoq" : "yoy"}&view=${dcfView ? "dcf" : valuationView ? "valuation" : fundamentalsView ? "fundamentals" : peerView ? "peer" : "historical"}${peerId ? `&peer=${encodeURIComponent(peerId)}` : ""}${priceDate ? `&price_date=${priceDate}` : ""}${dcfView ? dcfLinkParams : ""}`}
-                    className={`rounded-lg border px-3 py-2 text-sm ${selectedQuarter?.period_end === item.period_end && selectedQuarter.period_start === item.period_start ? "border-primary bg-primary text-white" : "border-border hover:bg-muted"}`}>
-                    {item.period_type === "half_year" ? "Half-year · " : item.period_type === "annual" ? "Annual · " : ""}{item.period_end}
-                  </Link>
-                ))}
-              </div>
-            ) : <p className="mt-3 text-sm text-muted-foreground">{intakeStatus === "fixture" ? "This company has no filings in the sample dataset." : "No verified reporting periods are available for this company yet."}</p>}
-            {!!quarters.length && !selectedQuarter && <p role="status" className="mt-3 text-sm text-muted-foreground">The requested reporting period is unavailable. Choose an indexed period above.</p>}
-            {selectedQuarter && (
-              <>
-                {historicalView && <><p className="mt-6 text-sm text-muted-foreground">{selectedQuarter.period_start} – {selectedQuarter.period_end} · {facts[0]?.scope === "consolidated" ? "Consolidated" : facts[0]?.scope === "standalone" ? "Standalone" : ""} {facts[0]?.basis}</p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  {facts.map((fact) => {
-                    const currentIssue = history?.rows.find((row) => row.metric === fact.metric)?.current_gap_reason;
-                    return <div key={fact.id} className="rounded-lg border border-border p-4">
-                      <p className="text-sm text-muted-foreground">{metricLabel(fact.metric)}</p>
-                      <p className="mt-2 text-2xl font-semibold tracking-tight">{currentIssue ? "—" : formatValue(fact)}</p>
-                      {currentIssue && <p className="mt-2 text-xs text-amber-800">{gapLabel(currentIssue)}</p>}
-                      {fact.source_mode === "live" && <a href={fact.official_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">{fact.provider === "nse" ? "NSE filing" : "SEC filing"} <ArrowUpRight size={13} /></a>}
-                    </div>;
-                  })}
-                </div>
-                {!facts.some((fact) => fact.metric === "operating_margin") && <p className="mt-4 text-sm text-muted-foreground">Operating margin unavailable in the eligible statement.</p>}
-                </>}
-
-                {peerView && (selectedPeer ? (
-                  <Suspense key={`${selectedPath}?${comparisonParams}`} fallback={<PeerComparison primary={selected} selectedPeriod={selectedQuarter} query={query} error={false} loading />}>
-                    <PeerWorkspace path={`${selectedPath}/peer?${comparisonParams}`} primary={selected} selectedPeriod={selectedQuarter} query={query} error={false} />
-                  </Suspense>
-                ) : <PeerComparison primary={selected} selectedPeriod={selectedQuarter} query={query} error={!!peer} />)}
-                {historicalView && history && <HistoricalComparison report={history} query={query} peerId={peerId} />}
-                {historicalView && historyError && <p role="status" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Historical comparison is temporarily unavailable.</p>}
-                {valuationView && <ComparableValuation report={comparableReport} error={valuationError} selectedUrl={selectedUrl} query={query} selected={selected.id} periodStart={selectedQuarter.period_start} periodEnd={selectedQuarter.period_end} peerId={peerId} />}
-                {dcfView && <Suspense key={`${selectedPath}?${dcfParams}`} fallback={<p role="status" className="mt-6 text-sm text-muted-foreground">Loading the cash-flow and closing-price inputs for this DCF.</p>}>
-                  <DcfWorkspace path={`${selectedPath}/dcf?${dcfParams}`} overrides={dcfOverrides} priceDate={priceDate} query={query} issuer={selected.id} periodStart={selectedQuarter.period_start} periodEnd={selectedQuarter.period_end} peerId={selectedPeer} peerUrl={`${selectedUrl}&view=peer`} riskUrl={riskPath} riskEndUrl={datedRiskSearch} />
-                </Suspense>}
-                {fundamentalsView && <Suspense key={`${selectedPath}?${comparisonParams}`} fallback={<p role="status" className="mt-6 text-sm text-muted-foreground">Loading income, balance-sheet and cash-flow statements.</p>}>
-                  <FinancialsWorkspace path={`${selectedPath}/fundamentals?period_start=${selectedQuarter.period_start}`} peerPath={selectedPeer ? `/v1/issuers/${selectedPeer}/periods/${selectedQuarter.period_end}/fundamentals?period_start=${selectedQuarter.period_start}` : undefined} />
-                </Suspense>}
-              </>
-            )}
-            </>}
-          </section>
-        )}
-        <section className="mt-8 overflow-hidden rounded-xl border border-border bg-card" aria-label="Company catalog">
-          <div className="border-b border-border px-5 py-4 text-sm font-medium text-muted-foreground">{query ? "Search results" : "Featured companies"}</div>
-          {companies.map((company) => (
-            <Link prefetch={false} key={company.id} href={`?q=${encodeURIComponent(company.nse_symbol)}&issuer=${encodeURIComponent(company.id)}`} className="flex items-center gap-4 border-b border-border px-5 py-5 last:border-b-0 hover:bg-muted">
-              <span className="grid size-10 place-items-center rounded-lg bg-muted text-primary"><Building2 size={19} /></span>
-              <span><span className="block font-semibold">{company.name}</span><span className="text-sm text-muted-foreground">NSE · {company.nse_symbol}{company.industry ? ` · ${company.industry}` : ""}</span></span>
-              <span className={`ml-auto text-xs sm:text-sm ${company.live_data_available ? "text-primary" : "text-muted-foreground"}`}>{catalog?.data_mode === "fixture" ? "Sample catalog" : company.live_data_available ? "On-demand filings" : "Catalog only"}</span>
-              <ArrowUpRight size={18} className="shrink-0 text-muted-foreground" />
-            </Link>
-          ))}
-          {!companies.length && <p className="p-5 text-muted-foreground">{error ? "Catalog unavailable." : "No matching companies."}</p>}
-        </section>
-      </main>
-    </>
-  );
+  return <>
+    <header className="border-b border-border bg-card">
+      <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 py-5">
+        <Link href="/" aria-label="FinAgent Delta home" className="inline-flex items-center gap-3">
+          <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><ChartNoAxesCombined size={20} aria-hidden="true" /></span>
+          <span className="text-lg font-semibold tracking-tight">FinAgent <span className="text-primary">Delta</span></span>
+        </Link>
+        <AccountMenu />
+      </div>
+    </header>
+    <main className="mx-auto max-w-5xl space-y-6 px-6 py-10">
+      <section className="space-y-4">
+        <div><h1 className="text-3xl font-semibold tracking-tight">U.S. stock research</h1>
+          <p className="mt-2 text-muted-foreground">Explore SEC filings, compare companies, and see what drives valuation and risk.</p></div>
+        <UsCompanySearch key={query || symbol} initialQuery={query || symbol} />
+      </section>
+      {symbol && !company && <p role="status">No SEC-listed company was found for {symbol}.</p>}
+      {company && <article className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-6">
+        <div><p className="text-sm font-medium text-primary">{company.exchange} · {company.ticker}</p><h2 className="text-2xl font-semibold">{company.name}</h2></div>
+        <nav aria-label="Company analysis" className="flex flex-wrap border-b border-border">
+          {views.map(([key, label]) => <Link key={key} href={companyUrl(company.ticker, key)} prefetch={false}
+            aria-current={key === view ? "page" : undefined}
+            className={`border-b-2 px-3 py-2 text-sm font-semibold ${key === view ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>{label}</Link>)}
+        </nav>
+        {view === "peer" && <>
+          <UsCompanySearch key={company.ticker} primary={company.ticker} initialQuery={peer?.ticker ?? peerQuery} />
+          {peerQuery && !peer && <div className="flex flex-wrap gap-2">
+            {suggestedPeers.map(item => <Link key={item.ticker} href={`${companyUrl(company.ticker, "peer")}&peer=${encodeURIComponent(item.ticker)}`}
+              className="rounded-md border border-border px-3 py-1.5 text-sm">{item.ticker} · {item.name}</Link>)}
+            {!suggestedPeers.length && <p role="status">No matching peer was found.</p>}
+          </div>}
+        </>}
+        <Suspense key={`${company.ticker}/${view}/${text(params.period)}/${peer?.ticker}`} fallback={<p role="status" className="text-sm text-muted-foreground">Loading {view === "risk" ? "daily stock prices" : "SEC filings"}…</p>}>
+          {view === "risk" ? <RiskWorkspace company={company} /> : view === "peer" ? <PeerWorkspace company={company} peer={peer} />
+            : <FinancialWorkspace company={company} date={text(params.period)} dcf={view === "dcf"} />}
+        </Suspense>
+      </article>}
+      {(!company || query) && <section aria-label={query ? "Search results" : "Featured companies"} className="divide-y divide-border rounded-lg border border-border bg-card">
+        {results.map(item => <Link key={item.ticker} href={companyUrl(item.ticker)} prefetch={false} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted">
+          <Building2 size={17} className="text-primary" aria-hidden="true" /> <strong>{item.ticker}</strong> {item.name}<span className="ml-auto text-muted-foreground">{item.exchange}</span>
+        </Link>)}
+        {!results.length && <p className="p-4 text-sm">No matching companies.</p>}
+      </section>}
+      <footer className="flex flex-wrap gap-4 border-t border-border pt-4 text-sm text-muted-foreground">
+        <a href="https://www.sec.gov/search-filings/edgar-application-programming-interfaces" className="hover:underline">SEC EDGAR</a>
+        <Link href="/india" className="hover:underline">Legacy India research</Link>
+      </footer>
+    </main>
+  </>;
 }

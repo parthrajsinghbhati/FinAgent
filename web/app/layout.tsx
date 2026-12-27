@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "FinAgent Delta",
-  description: "Official financial disclosures for Indian equities.",
+  description: "SEC financial statements, valuation scenarios, and historical risk for U.S. stocks.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

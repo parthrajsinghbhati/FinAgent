@@ -47,4 +47,5 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: node --experimental-strip-types --test scripts/test-research-calculators.mjs scripts/test-us-data.mjs
       - run: npm run build
